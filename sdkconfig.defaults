@@ -1,0 +1,55 @@
+# BLE Pokemon Collector - Default SDK Configuration
+# Target: ESP32-S3 (Waveshare ESP32-S3-Touch-LCD-2.8)
+
+# Target chip
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash configuration (16MB on Waveshare board)
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# PSRAM (8MB on Waveshare board)
+CONFIG_ESP32S3_SPIRAM_SUPPORT=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Bluetooth configuration - NimBLE stack
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_EXT_ADV=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+
+# BLE 5.0 extended scanning (255 bytes advertising data)
+CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=y
+
+# Disable classic Bluetooth (not needed)
+CONFIG_BT_CLASSIC_ENABLED=n
+
+# FreeRTOS
+CONFIG_FREERTOS_HZ=1000
+
+# Logging
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# SD Card (SPI mode)
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+
+# LVGL for display
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_COLOR_16_SWAP=y
+
+# =============================================================================
+# Waveshare ESP32-S3-Touch-LCD-2.8 Pin Definitions
+# =============================================================================
+# Display (ST7789): MOSI=45, SCLK=40, CS=42, DC=41, RST=39, BL=5
+# Touch (CST328):   SDA=1, SCL=3, INT=4, RST=2
+# Audio (PCM5101):  LRCK=38, DIN=47, BCK=48
+# SD Card:          MISO=16, MOSI=17, SCLK=14, CS=21
+# I2C Bus:          SDA=11, SCL=10 (shared: RTC, IMU)
+# IMU (QMI8658):    INT1=13, INT2=12
+# RTC (PCF85063):   INT=9
+# =============================================================================

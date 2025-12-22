@@ -1,0 +1,64 @@
+services:
+  idf:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    tty: true
+    stdin_open: true
+
+  build:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    command: idf.py build
+
+  menuconfig:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    command: idf.py menuconfig
+    tty: true
+    stdin_open: true
+
+  flash:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0
+      - /dev/ttyACM0:/dev/ttyACM0
+    command: idf.py -p /dev/ttyUSB0 flash
+
+  monitor:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0
+      - /dev/ttyACM0:/dev/ttyACM0
+    command: idf.py -p /dev/ttyUSB0 monitor
+    tty: true
+    stdin_open: true
+
+  shell:
+    build: .
+    volumes:
+      - .:/project
+      - idf-tools:/root/.espressif
+    working_dir: /project
+    command: /bin/bash
+    tty: true
+    stdin_open: true
+
+volumes:
+  idf-tools:

@@ -1,0 +1,1 @@
+Always use the Makefile for building the project.
