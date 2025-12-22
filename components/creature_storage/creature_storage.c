@@ -53,36 +53,35 @@ static uint8_t hash_to_bucket(const uint8_t hash[8])
     return bucket;
 }
 
-// Calculate rarity based on features
+// Check if manufacturer is a major one
+static bool is_major_manufacturer(uint16_t mfr_id) {
+    // Apple, Microsoft, Google, Samsung are major
+    return (mfr_id == 0x004C || mfr_id == 0x0006 ||
+            mfr_id == 0x00E0 || mfr_id == 0x0075);
+}
+
+// Calculate rarity based on categorical criteria
 static uint8_t calculate_rarity(const device_fingerprint_t *fp)
 {
-    uint8_t rarity = 1;  // Common
+    bool has_name = fp->features.device_name[0] != '\0';
+    bool high_confidence = fp->confidence >= 70;
+    bool uncommon_mfr = !is_major_manufacturer(fp->features.manufacturer_id);
+    bool has_custom_uuid = fp->features.service_uuids_128_count > 0;
 
-    // Unique name is rarer
-    if (fp->features.device_name[0]) {
-        rarity++;
-    }
-
-    // High confidence fingerprint is rarer
-    if (fp->confidence >= 70) {
-        rarity++;
-    }
-
-    // Uncommon manufacturer
-    if (fp->features.manufacturer_id != 0x004C &&  // Not Apple
-        fp->features.manufacturer_id != 0x0006 &&  // Not Microsoft
-        fp->features.manufacturer_id != 0x00E0 &&  // Not Google
-        fp->features.manufacturer_id != 0x0075) {  // Not Samsung
-        rarity++;
-    }
-
-    // Has 128-bit custom UUIDs
-    if (fp->features.service_uuids_128_count > 0) {
-        rarity++;
-    }
-
-    if (rarity > 5) rarity = 5;
-    return rarity;
+    // Legendary: All features combined
+    if (has_name && high_confidence && uncommon_mfr && has_custom_uuid)
+        return 5;
+    // Epic: Uncommon manufacturer AND custom 128-bit UUIDs
+    if (uncommon_mfr && has_custom_uuid)
+        return 4;
+    // Rare: Good confidence AND (uncommon manufacturer OR custom UUIDs)
+    if (high_confidence && (uncommon_mfr || has_custom_uuid))
+        return 3;
+    // Uncommon: Has device name
+    if (has_name)
+        return 2;
+    // Common: Default
+    return 1;
 }
 
 // Generate a fun name for unnamed devices
@@ -135,8 +134,12 @@ esp_err_t creature_storage_init(void)
         ESP_LOGW(TAG, "No storage available, starting with empty collection");
     }
 
+    // Store the count at session start (after loading from storage)
+    s_stats.session_start_count = s_stats.total_creatures;
+    s_stats.session_new_creatures = 0;
+
     s_catches_since_save = 0;
-    ESP_LOGI(TAG, "Creature storage initialized");
+    ESP_LOGI(TAG, "Creature storage initialized with %lu existing creatures", s_stats.session_start_count);
     return ESP_OK;
 }
 
@@ -245,6 +248,17 @@ esp_err_t creature_storage_get(const uint8_t hash[8], creature_record_t *record)
     return ESP_ERR_NOT_FOUND;
 }
 
+uint32_t creature_storage_get_index(const uint8_t hash[8])
+{
+    // Find the creature's position in the pool (1-based index)
+    for (uint32_t i = 0; i < s_pool_index; i++) {
+        if (memcmp(s_creature_pool[i].record.hash, hash, 8) == 0) {
+            return i + 1; // Return 1-based index
+        }
+    }
+    return 0; // Not found
+}
+
 esp_err_t creature_storage_update_sighting(const uint8_t hash[8], int8_t rssi)
 {
     uint8_t bucket = hash_to_bucket(hash);
@@ -275,6 +289,8 @@ void creature_storage_get_stats(collection_stats_t *stats)
 {
     if (stats) {
         memcpy(stats, &s_stats, sizeof(collection_stats_t));
+        // Calculate session new creatures
+        stats->session_new_creatures = stats->total_creatures - stats->session_start_count;
     }
 }
 

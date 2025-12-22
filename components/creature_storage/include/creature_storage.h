@@ -40,6 +40,8 @@ typedef struct {
     uint32_t total_sightings;     // Total number of sightings
     uint32_t rarity_counts[5];    // Creatures per rarity level
     int64_t session_start;        // When this session started
+    uint32_t session_start_count; // How many creatures existed when session started
+    uint32_t session_new_creatures; // New creatures caught this session
 } collection_stats_t;
 
 /**
@@ -62,6 +64,12 @@ bool creature_storage_exists(const uint8_t hash[8]);
  * Get a creature record by hash
  */
 esp_err_t creature_storage_get(const uint8_t hash[8], creature_record_t *record);
+
+/**
+ * Get the index (ID) of a creature by its hash
+ * Returns the 1-based index in order of capture, or 0 if not found
+ */
+uint32_t creature_storage_get_index(const uint8_t hash[8]);
 
 /**
  * Update sighting count for existing creature
