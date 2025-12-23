@@ -8,10 +8,12 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "driver/uart.h"
 
 #include "ble_scanner.h"
 #include "fingerprint.h"
@@ -22,6 +24,38 @@
 #include "sdcard.h"
 
 static const char *TAG = "ble_pokemon";
+
+// Serial command buffer
+static char s_cmd_buf[32];
+static int s_cmd_idx = 0;
+
+/**
+ * Check for serial commands (non-blocking)
+ */
+static void check_serial_commands(void)
+{
+    int c;
+    while ((c = getchar()) != EOF) {
+        if (c == '\n' || c == '\r') {
+            if (s_cmd_idx > 0) {
+                s_cmd_buf[s_cmd_idx] = '\0';
+
+                // Process command
+                if (strcmp(s_cmd_buf, "ss") == 0 || strcmp(s_cmd_buf, "screenshot") == 0) {
+                    display_screenshot();
+                } else if (strcmp(s_cmd_buf, "help") == 0) {
+                    printf("\nCommands:\n");
+                    printf("  ss, screenshot - Capture screenshot\n");
+                    printf("  help           - Show this help\n\n");
+                }
+
+                s_cmd_idx = 0;
+            }
+        } else if (s_cmd_idx < (int)sizeof(s_cmd_buf) - 1) {
+            s_cmd_buf[s_cmd_idx++] = c;
+        }
+    }
+}
 
 void app_main(void)
 {
@@ -47,9 +81,10 @@ void app_main(void)
                  storage_get_type() == STORAGE_SDCARD ? "SD card" : "internal flash (SPIFFS)");
     }
 
-    // Initialize subsystems
-    ESP_LOGI(TAG, "Initializing audio...");
-    audio_init();
+    // Initialize subsystems (AUDIO DISABLED - causes crash, needs investigation)
+
+    // DISABLED - crashes device: ESP_LOGI(TAG, "Initializing audio...");
+    // DISABLED - crashes device: audio_init();
 
     ESP_LOGI(TAG, "Initializing display...");
     display_init();
@@ -63,40 +98,32 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing fingerprint engine...");
     fingerprint_init();
 
-    ESP_LOGI(TAG, "Initializing BLE scanner...");
-    ble_scanner_init();
+    // DISABLED - causes watchdog crash when combined with list screen
+    // TODO: Investigate BLE + list screen interaction
+    // ESP_LOGI(TAG, "Initializing BLE scanner...");
+    // ble_scanner_init();
 
-    // Play startup sound
-    audio_play_startup();
+    // DISABLED - audio crashes: audio_play_startup();
 
-    // Show splash screen
-    display_show_splash();
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    // Splash screen is already shown by nav_init() during display_init()
+    // Wait 2 seconds while updating LVGL for animations
+    for (int i = 0; i < 125; i++) {  // 125 * 16ms = 2 seconds
+        display_update();
+        vTaskDelay(pdMS_TO_TICKS(16));
+    }
 
-    // Start scanning
-    ESP_LOGI(TAG, "Starting BLE scan...");
-    ble_scanner_start();
-
-    // Show main collection screen
+    // Switch to main collection screen
     display_show_collection();
 
-    ESP_LOGI(TAG, "Ready! Scanning for creatures...");
+    ESP_LOGI(TAG, "Ready! Scanning for creatures... (Audio disabled)");
+
+    ESP_LOGI(TAG, "Serial commands: 'ss' for screenshot, 'help' for list");
 
     // Main loop - process events
-    uint32_t loop_count = 0;
     while (1) {
         display_update();
-        display_check_catch_queue();  // Check if there are creatures to display
-
-        // Check for SD card insertion every ~5 seconds (300 loops at ~60fps)
-        loop_count++;
-        if (loop_count >= 300) {
-            loop_count = 0;
-            if (storage_check_and_migrate()) {
-                ESP_LOGI(TAG, "Migrated to SD card storage!");
-            }
-        }
-
+        display_check_catch_queue();
+        check_serial_commands();
         vTaskDelay(pdMS_TO_TICKS(16)); // ~60fps
     }
 }

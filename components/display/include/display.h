@@ -55,3 +55,8 @@ void display_check_catch_queue(void);
  */
 uint16_t display_get_width(void);
 uint16_t display_get_height(void);
+
+/**
+ * Capture screenshot and output to serial
+ */
+esp_err_t display_screenshot(void);

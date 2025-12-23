@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "driver/i2s_std.h"
 
 static const char *TAG = "audio";
@@ -20,10 +21,10 @@ static i2s_chan_handle_t s_tx_handle = NULL;
 static uint8_t s_volume = 70;  // 0-100
 static bool s_muted = false;
 
-// Sample buffer for synthesis
+// Sample buffer for synthesis - MUST be in DMA-capable memory
 #define SAMPLE_RATE 44100
 #define SAMPLE_BUFFER_SIZE 4096
-static int16_t s_sample_buffer[SAMPLE_BUFFER_SIZE];
+static int16_t *s_sample_buffer = NULL;  // Will be allocated in DMA memory
 
 /**
  * Generate a simple tone
@@ -81,6 +82,15 @@ static void play_buffer(int16_t *buffer, size_t samples)
 esp_err_t audio_init(void)
 {
     ESP_LOGI(TAG, "Initializing audio (I2S -> PCM5101)...");
+
+    // Allocate sample buffer in DMA-capable internal memory
+    s_sample_buffer = heap_caps_malloc(SAMPLE_BUFFER_SIZE * sizeof(int16_t),
+                                        MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!s_sample_buffer) {
+        ESP_LOGE(TAG, "Failed to allocate DMA buffer");
+        return ESP_ERR_NO_MEM;
+    }
+    ESP_LOGI(TAG, "DMA buffer allocated: %d bytes", SAMPLE_BUFFER_SIZE * sizeof(int16_t));
 
     // Configure I2S channel
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);

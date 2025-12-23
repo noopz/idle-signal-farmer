@@ -248,7 +248,7 @@
  * ============================================================================= */
 
 /* Enable snapshot support */
-#define LV_USE_SNAPSHOT 0
+#define LV_USE_SNAPSHOT 1
 
 /* Enable performance monitor */
 #define LV_USE_PERF_MONITOR 0

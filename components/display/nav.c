@@ -68,22 +68,25 @@ esp_err_t nav_init(void)
     s_nav_stack_depth = 0;
     s_current_screen = SCREEN_SPLASH;
 
-    // Start with splash screen
-    nav_goto(SCREEN_SPLASH, NULL);
+    // Don't create any screen here - let the caller show the initial screen
+    // This prevents double screen creation during startup
 
     return ESP_OK;
 }
 
 void nav_goto(screen_type_t screen, void *data)
 {
-    ESP_LOGI(TAG, "Navigating to %s screen", get_screen_name(screen));
+    ESP_LOGI(TAG, "Navigating to %s", get_screen_name(screen));
 
     // Get screen creation function
     lv_obj_t *(*creator)(void *) = get_screen_creator(screen);
     if (!creator) {
-        ESP_LOGE(TAG, "No creator function for screen type %d", screen);
+        ESP_LOGE(TAG, "No creator for screen %d", screen);
         return;
     }
+
+    // Get old screen before creating new one
+    lv_obj_t *old_screen = lv_scr_act();
 
     // Create the new screen
     lv_obj_t *new_screen = creator(data);
@@ -95,12 +98,20 @@ void nav_goto(screen_type_t screen, void *data)
     // Push current screen to stack (if not splash)
     if (s_current_screen != SCREEN_SPLASH && s_nav_stack_depth < NAV_STACK_MAX_DEPTH) {
         s_nav_stack[s_nav_stack_depth].screen = s_current_screen;
-        s_nav_stack[s_nav_stack_depth].data = NULL;  // Could store data if needed
+        s_nav_stack[s_nav_stack_depth].data = NULL;
         s_nav_stack_depth++;
     }
 
-    // Load new screen with fade animation
-    lv_screen_load_anim(new_screen, LV_SCR_LOAD_ANIM_FADE_IN, 300, 0, false);
+    // Load new screen
+    lv_scr_load(new_screen);
+
+    // Delete old screen to free memory and force redraw
+    if (old_screen && old_screen != new_screen) {
+        lv_obj_del(old_screen);
+    }
+
+    // Force the new screen to be redrawn
+    lv_obj_invalidate(new_screen);
 
     // Update current screen
     s_current_screen = screen;
@@ -133,8 +144,8 @@ bool nav_back(void)
         return false;
     }
 
-    // Load with fade-out animation
-    lv_screen_load_anim(prev_screen, LV_SCR_LOAD_ANIM_FADE_OUT, 300, 0, false);
+    // Load screen immediately
+    lv_scr_load(prev_screen);
 
     // Update current screen
     s_current_screen = prev.screen;

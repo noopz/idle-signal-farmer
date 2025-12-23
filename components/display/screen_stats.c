@@ -37,6 +37,45 @@ static void back_button_event_cb(lv_event_t *e)
 }
 
 // =============================================================================
+// Manufacturer Statistics Types and Callbacks (file-scope for clang compat)
+// =============================================================================
+
+typedef struct {
+    char name[24];
+    uint32_t count;
+} manufacturer_stat_t;
+
+typedef struct {
+    manufacturer_stat_t *stats;
+    uint32_t *count;
+} mfr_context_t;
+
+static bool count_mfr_callback(const creature_record_t *record, void *ctx)
+{
+    mfr_context_t *context = (mfr_context_t *)ctx;
+    manufacturer_stat_t *stats = context->stats;
+    uint32_t *count = context->count;
+
+    // Find or create manufacturer entry
+    bool found = false;
+    for (uint32_t i = 0; i < *count; i++) {
+        if (strcmp(stats[i].name, record->manufacturer) == 0) {
+            stats[i].count++;
+            found = true;
+            break;
+        }
+    }
+
+    if (!found && *count < 100) {
+        strncpy(stats[*count].name, record->manufacturer, sizeof(stats[*count].name) - 1);
+        stats[*count].count = 1;
+        (*count)++;
+    }
+
+    return true;
+}
+
+// =============================================================================
 // Screen Creation
 // =============================================================================
 
@@ -109,7 +148,7 @@ lv_obj_t *create_stats_screen(void *data)
     lv_obj_set_style_radius(count_box, 8, 0);
 
     char count_str[32];
-    snprintf(count_str, sizeof(count_str), "%lu COLLECTED", stats.total_creatures);
+    snprintf(count_str, sizeof(count_str), "%" PRIu32 " COLLECTED", stats.total_creatures);
     lv_obj_t *count_label = lv_label_create(count_box);
     lv_label_set_text(count_label, count_str);
     lv_obj_set_style_text_color(count_label, lv_color_white(), 0);
@@ -129,6 +168,7 @@ lv_obj_t *create_stats_screen(void *data)
     lv_obj_set_style_border_color(rarity_section, lv_color_hex(0x333333), 0);
     lv_obj_set_style_radius(rarity_section, 4, 0);
     lv_obj_set_style_pad_all(rarity_section, 8, 0);
+    lv_obj_clear_flag(rarity_section, LV_OBJ_FLAG_SCROLLABLE);  // No scrollbars
 
     lv_obj_t *rarity_title = lv_label_create(rarity_section);
     lv_label_set_text(rarity_title, "BY RARITY");
@@ -162,7 +202,7 @@ lv_obj_t *create_stats_screen(void *data)
 
         // Count label
         char count_text[8];
-        snprintf(count_text, sizeof(count_text), "%lu", stats.rarity_counts[i]);
+        snprintf(count_text, sizeof(count_text), "%" PRIu32, stats.rarity_counts[i]);
         lv_obj_t *count_num_label = lv_label_create(rarity_section);
         lv_label_set_text(count_num_label, count_text);
         lv_obj_set_style_text_color(count_num_label, lv_color_white(), 0);
@@ -177,55 +217,20 @@ lv_obj_t *create_stats_screen(void *data)
     // =========================================================================
 
     // Count manufacturers by iterating through creatures
-    typedef struct {
-        char name[24];
-        uint32_t count;
-    } manufacturer_stat_t;
-
     manufacturer_stat_t mfr_stats[100] = {0};
     uint32_t mfr_count = 0;
-
-    // Iterator callback to count manufacturers
-    typedef struct {
-        manufacturer_stat_t *stats;
-        uint32_t *count;
-    } mfr_context_t;
 
     mfr_context_t mfr_ctx = {
         .stats = mfr_stats,
         .count = &mfr_count
     };
 
-    // Define iterator callback inline using a helper function
-    bool count_mfr_callback(const creature_record_t *record, void *ctx) {
-        mfr_context_t *context = (mfr_context_t *)ctx;
-        manufacturer_stat_t *stats = context->stats;
-        uint32_t *count = context->count;
-
-        // Find or create manufacturer entry
-        bool found = false;
-        for (uint32_t i = 0; i < *count; i++) {
-            if (strcmp(stats[i].name, record->manufacturer) == 0) {
-                stats[i].count++;
-                found = true;
-                break;
-            }
-        }
-
-        if (!found && *count < 100) {
-            strncpy(stats[*count].name, record->manufacturer, sizeof(stats[*count].name) - 1);
-            stats[*count].count = 1;
-            (*count)++;
-        }
-
-        return true;
-    }
-
     creature_storage_iterate(count_mfr_callback, &mfr_ctx);
 
     // Sort manufacturers by count (bubble sort for small sets)
-    for (uint32_t i = 0; i < mfr_count - 1; i++) {
-        for (uint32_t j = 0; j < mfr_count - i - 1; j++) {
+    // Guard against underflow when mfr_count is 0 or 1
+    for (uint32_t i = 0; i + 1 < mfr_count; i++) {
+        for (uint32_t j = 0; j + i + 1 < mfr_count; j++) {
             if (mfr_stats[j].count < mfr_stats[j + 1].count) {
                 manufacturer_stat_t tmp = mfr_stats[j];
                 mfr_stats[j] = mfr_stats[j + 1];
@@ -244,6 +249,7 @@ lv_obj_t *create_stats_screen(void *data)
     lv_obj_set_style_border_color(mfr_section, lv_color_hex(0x333333), 0);
     lv_obj_set_style_radius(mfr_section, 4, 0);
     lv_obj_set_style_pad_all(mfr_section, 8, 0);
+    lv_obj_clear_flag(mfr_section, LV_OBJ_FLAG_SCROLLABLE);  // No scrollbars
 
     lv_obj_t *mfr_title = lv_label_create(mfr_section);
     lv_label_set_text(mfr_title, "BY MANUFACTURER");
@@ -273,7 +279,7 @@ lv_obj_t *create_stats_screen(void *data)
 
         // Count label
         char mfr_count_text[8];
-        snprintf(mfr_count_text, sizeof(mfr_count_text), "%lu", mfr_stats[i].count);
+        snprintf(mfr_count_text, sizeof(mfr_count_text), "%" PRIu32, mfr_stats[i].count);
         lv_obj_t *mfr_count_label = lv_label_create(mfr_section);
         lv_label_set_text(mfr_count_label, mfr_count_text);
         lv_obj_set_style_text_color(mfr_count_label, lv_color_white(), 0);
@@ -294,6 +300,7 @@ lv_obj_t *create_stats_screen(void *data)
     lv_obj_set_style_border_color(session_section, lv_color_hex(0x333333), 0);
     lv_obj_set_style_radius(session_section, 4, 0);
     lv_obj_set_style_pad_all(session_section, 8, 0);
+    lv_obj_clear_flag(session_section, LV_OBJ_FLAG_SCROLLABLE);  // No scrollbars
 
     lv_obj_t *session_title = lv_label_create(session_section);
     lv_label_set_text(session_title, "SESSION");
@@ -319,7 +326,7 @@ lv_obj_t *create_stats_screen(void *data)
 
     // Total advertisements (using total_sightings)
     char ads_str[32];
-    snprintf(ads_str, sizeof(ads_str), "Advertisements: %lu", stats.total_sightings);
+    snprintf(ads_str, sizeof(ads_str), "Advertisements: %" PRIu32, stats.total_sightings);
     lv_obj_t *ads_label = lv_label_create(session_section);
     lv_label_set_text(ads_label, ads_str);
     lv_obj_set_style_text_color(ads_label, lv_color_hex(0xAAAAAA), 0);
@@ -328,7 +335,7 @@ lv_obj_t *create_stats_screen(void *data)
 
     // New this session
     char new_session_str[32];
-    snprintf(new_session_str, sizeof(new_session_str), "New this session: %lu", stats.session_new_creatures);
+    snprintf(new_session_str, sizeof(new_session_str), "New this session: %" PRIu32, stats.session_new_creatures);
     lv_obj_t *new_session_label = lv_label_create(session_section);
     lv_label_set_text(new_session_label, new_session_str);
     lv_obj_set_style_text_color(new_session_label, lv_color_hex(0xAAAAAA), 0);

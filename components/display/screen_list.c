@@ -21,6 +21,108 @@ static const char *TAG = "screen_list";
 static lv_obj_t *s_sort_button_label = NULL;
 
 // =============================================================================
+// Pre-allocated Styles (reduces stack usage during screen creation)
+// =============================================================================
+
+static bool s_styles_initialized = false;
+
+/* Screen and container styles */
+static lv_style_t s_style_screen_bg;
+static lv_style_t s_style_header;
+static lv_style_t s_style_content;
+static lv_style_t s_style_footer;
+
+/* Creature entry styles */
+static lv_style_t s_style_entry;
+static lv_style_t s_style_entry_row;
+
+/* Text styles */
+static lv_style_t s_style_text_white;
+static lv_style_t s_style_text_gray;
+static lv_style_t s_style_text_muted;
+static lv_style_t s_style_text_green;
+
+/* Button style */
+static lv_style_t s_style_button;
+
+/**
+ * Initialize pre-allocated styles (called once)
+ */
+static void init_styles(void)
+{
+    if (s_styles_initialized) return;
+
+    ESP_LOGI(TAG, "Initializing pre-allocated styles");
+
+    /* Screen background - black */
+    lv_style_init(&s_style_screen_bg);
+    lv_style_set_bg_color(&s_style_screen_bg, lv_color_black());
+    lv_style_set_pad_all(&s_style_screen_bg, 0);
+
+    /* Header - blue bar */
+    lv_style_init(&s_style_header);
+    lv_style_set_bg_color(&s_style_header, lv_color_hex(0x1976D2));
+    lv_style_set_border_width(&s_style_header, 0);
+    lv_style_set_radius(&s_style_header, 0);
+    lv_style_set_pad_all(&s_style_header, 8);
+
+    /* Content area - black, scrollable */
+    lv_style_init(&s_style_content);
+    lv_style_set_bg_color(&s_style_content, lv_color_black());
+    lv_style_set_border_width(&s_style_content, 0);
+    lv_style_set_radius(&s_style_content, 0);
+    lv_style_set_pad_all(&s_style_content, 0);
+
+    /* Footer - dark gray */
+    lv_style_init(&s_style_footer);
+    lv_style_set_bg_color(&s_style_footer, lv_color_hex(0x333333));
+    lv_style_set_border_width(&s_style_footer, 0);
+    lv_style_set_radius(&s_style_footer, 0);
+    lv_style_set_pad_all(&s_style_footer, 5);
+
+    /* Creature entry - card style */
+    lv_style_init(&s_style_entry);
+    lv_style_set_bg_color(&s_style_entry, lv_color_hex(0x1A1A1A));
+    lv_style_set_border_width(&s_style_entry, 1);
+    lv_style_set_border_color(&s_style_entry, lv_color_hex(0x333333));
+    lv_style_set_radius(&s_style_entry, 4);
+    lv_style_set_pad_all(&s_style_entry, 6);
+
+    /* Entry row - transparent container */
+    lv_style_init(&s_style_entry_row);
+    lv_style_set_bg_opa(&s_style_entry_row, LV_OPA_TRANSP);
+    lv_style_set_border_width(&s_style_entry_row, 0);
+    lv_style_set_pad_all(&s_style_entry_row, 0);
+
+    /* White text */
+    lv_style_init(&s_style_text_white);
+    lv_style_set_text_color(&s_style_text_white, lv_color_white());
+    lv_style_set_text_font(&s_style_text_white, &lv_font_montserrat_14);
+
+    /* Gray text (ID labels) */
+    lv_style_init(&s_style_text_gray);
+    lv_style_set_text_color(&s_style_text_gray, lv_color_hex(0xAAAAAA));
+    lv_style_set_text_font(&s_style_text_gray, &lv_font_montserrat_14);
+
+    /* Muted text (info labels) */
+    lv_style_init(&s_style_text_muted);
+    lv_style_set_text_color(&s_style_text_muted, lv_color_hex(0x888888));
+    lv_style_set_text_font(&s_style_text_muted, &lv_font_montserrat_14);
+
+    /* Green text (scanning indicator) */
+    lv_style_init(&s_style_text_green);
+    lv_style_set_text_color(&s_style_text_green, lv_color_hex(0x4CAF50));
+    lv_style_set_text_font(&s_style_text_green, &lv_font_montserrat_14);
+
+    /* Button - blue */
+    lv_style_init(&s_style_button);
+    lv_style_set_bg_color(&s_style_button, lv_color_hex(0x1976D2));
+
+    s_styles_initialized = true;
+    ESP_LOGI(TAG, "Styles initialized");
+}
+
+// =============================================================================
 // Forward Declarations
 // =============================================================================
 
@@ -68,44 +170,39 @@ lv_obj_t *create_list_screen(void *data)
 {
     ESP_LOGI(TAG, "Creating list screen");
 
-    lv_obj_t *screen = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
-    lv_obj_set_style_pad_all(screen, 0, 0);
+    // Initialize styles once (reduces stack during subsequent calls)
+    init_styles();
 
-    // Header bar
+    // Screen with pre-allocated style
+    lv_obj_t *screen = lv_obj_create(NULL);
+    lv_obj_add_style(screen, &s_style_screen_bg, 0);
+
+    // Header bar with pre-allocated style
     lv_obj_t *header = lv_obj_create(screen);
     lv_obj_set_size(header, LCD_WIDTH, 40);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
-    lv_obj_set_style_bg_color(header, lv_color_hex(0x1976D2), 0);
-    lv_obj_set_style_border_width(header, 0, 0);
-    lv_obj_set_style_radius(header, 0, 0);
-    lv_obj_set_style_pad_all(header, 8, 0);
+    lv_obj_add_style(header, &s_style_header, 0);
 
     lv_obj_t *header_title = lv_label_create(header);
     lv_label_set_text(header_title, "BLE POKEDEX");
-    lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
-    lv_obj_set_style_text_font(header_title, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(header_title, &s_style_text_white, 0);
     lv_obj_align(header_title, LV_ALIGN_LEFT_MID, 0, 0);
 
-    // Collection count with circle icon
+    // Collection count
     uint32_t count = creature_storage_count();
     char count_str[16];
     snprintf(count_str, sizeof(count_str), LV_SYMBOL_BULLET " %03" PRIu32, count);
 
     lv_obj_t *count_label = lv_label_create(header);
     lv_label_set_text(count_label, count_str);
-    lv_obj_set_style_text_color(count_label, lv_color_white(), 0);
-    lv_obj_set_style_text_font(count_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(count_label, &s_style_text_white, 0);
     lv_obj_align(count_label, LV_ALIGN_RIGHT_MID, 0, 0);
 
-    // Scrollable content area
+    // Scrollable content area with pre-allocated style
     lv_obj_t *content = lv_obj_create(screen);
-    lv_obj_set_size(content, LCD_WIDTH, LCD_HEIGHT - 80);  // Leave room for header and footer
+    lv_obj_set_size(content, LCD_WIDTH, LCD_HEIGHT - 80);
     lv_obj_align(content, LV_ALIGN_TOP_MID, 0, 40);
-    lv_obj_set_style_bg_color(content, lv_color_black(), 0);
-    lv_obj_set_style_border_width(content, 0, 0);
-    lv_obj_set_style_radius(content, 0, 0);
-    lv_obj_set_style_pad_all(content, 0, 0);
+    lv_obj_add_style(content, &s_style_content, 0);
     lv_obj_set_scroll_dir(content, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_AUTO);
 
@@ -115,42 +212,37 @@ lv_obj_t *create_list_screen(void *data)
     // Populate with creatures
     populate_list_content(content);
 
-    // Footer with buttons
+    // Footer with pre-allocated style
     lv_obj_t *footer = lv_obj_create(screen);
     lv_obj_set_size(footer, LCD_WIDTH, 40);
     lv_obj_align(footer, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(footer, lv_color_hex(0x333333), 0);
-    lv_obj_set_style_border_width(footer, 0, 0);
-    lv_obj_set_style_radius(footer, 0, 0);
-    lv_obj_set_style_pad_all(footer, 5, 0);
+    lv_obj_add_style(footer, &s_style_footer, 0);
     lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
     // Scanning indicator
     lv_obj_t *scan_label = lv_label_create(footer);
     lv_label_set_text(scan_label, LV_SYMBOL_REFRESH " SCANNING...");
-    lv_obj_set_style_text_color(scan_label, lv_color_hex(0x4CAF50), 0);
-    lv_obj_set_style_text_font(scan_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(scan_label, &s_style_text_green, 0);
 
     // Stats button
     lv_obj_t *stats_btn = lv_button_create(footer);
     lv_obj_set_size(stats_btn, 70, 30);
-    lv_obj_set_style_bg_color(stats_btn, lv_color_hex(0x1976D2), 0);
+    lv_obj_add_style(stats_btn, &s_style_button, 0);
     lv_obj_add_event_cb(stats_btn, stats_button_event_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *stats_label = lv_label_create(stats_btn);
     lv_label_set_text(stats_label, "STATS");
-    lv_obj_set_style_text_font(stats_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(stats_label, &s_style_text_white, 0);
     lv_obj_center(stats_label);
 
     // Sort button
     lv_obj_t *sort_btn = lv_button_create(footer);
     lv_obj_set_size(sort_btn, 70, 30);
-    lv_obj_set_style_bg_color(sort_btn, lv_color_hex(0x1976D2), 0);
+    lv_obj_add_style(sort_btn, &s_style_button, 0);
     lv_obj_add_event_cb(sort_btn, sort_button_event_cb, LV_EVENT_CLICKED, NULL);
 
     s_sort_button_label = lv_label_create(sort_btn);
-    // Set initial label based on current sort mode
     const char *sort_text = "SORT";
     switch (s_current_sort_mode) {
         case SORT_RECENT: sort_text = LV_SYMBOL_DOWN "DATE"; break;
@@ -160,7 +252,7 @@ lv_obj_t *create_list_screen(void *data)
         default: sort_text = "SORT"; break;
     }
     lv_label_set_text(s_sort_button_label, sort_text);
-    lv_obj_set_style_text_font(s_sort_button_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(s_sort_button_label, &s_style_text_white, 0);
     lv_obj_center(s_sort_button_label);
 
     return screen;
@@ -184,9 +276,8 @@ static void populate_list_content(lv_obj_t *container)
         // Show placeholder when no creatures
         lv_obj_t *placeholder = lv_label_create(container);
         lv_label_set_text(placeholder, "No creatures discovered yet.\n\nStart scanning!");
-        lv_obj_set_style_text_color(placeholder, lv_color_hex(0x666666), 0);
+        lv_obj_add_style(placeholder, &s_style_text_muted, 0);
         lv_obj_set_style_text_align(placeholder, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_font(placeholder, &lv_font_montserrat_14, 0);
         lv_obj_center(placeholder);
         return;
     }
@@ -198,8 +289,13 @@ static void populate_list_content(lv_obj_t *container)
     lv_obj_set_style_pad_row(container, 2, 0);
 
     // Get creatures from storage using current sort mode
+    // Use heap allocation to avoid stack overflow (creature_record_t is ~120 bytes each)
     #define MAX_DISPLAY_CREATURES 50
-    creature_record_t creatures[MAX_DISPLAY_CREATURES];
+    creature_record_t *creatures = lv_malloc(MAX_DISPLAY_CREATURES * sizeof(creature_record_t));
+    if (!creatures) {
+        ESP_LOGE(TAG, "Failed to allocate creatures array");
+        return;
+    }
     uint32_t retrieved = creature_storage_get_page(creatures, MAX_DISPLAY_CREATURES, 0, s_current_sort_mode);
 
     ESP_LOGI(TAG, "Displaying %" PRIu32 " creatures (sort mode: %d)", retrieved, s_current_sort_mode);
@@ -208,25 +304,24 @@ static void populate_list_content(lv_obj_t *container)
     for (uint32_t i = 0; i < retrieved; i++) {
         create_creature_entry(container, &creatures[i], creature_storage_get_index(creatures[i].hash));
     }
+
+    // Free heap-allocated array
+    lv_free(creatures);
 }
 
 /**
  * Create a single creature entry row
+ * Uses pre-allocated styles to minimize stack usage
  */
 static lv_obj_t *create_creature_entry(lv_obj_t *parent, const creature_record_t *creature, uint32_t index)
 {
-    // Entry container (card-like)
+    // Entry container with pre-allocated style
     lv_obj_t *entry = lv_obj_create(parent);
     lv_obj_set_size(entry, LCD_WIDTH - 8, 70);
-    lv_obj_set_style_bg_color(entry, lv_color_hex(0x1A1A1A), 0);
-    lv_obj_set_style_border_width(entry, 1, 0);
-    lv_obj_set_style_border_color(entry, lv_color_hex(0x333333), 0);
-    lv_obj_set_style_radius(entry, 4, 0);
-    lv_obj_set_style_pad_all(entry, 6, 0);
+    lv_obj_add_style(entry, &s_style_entry, 0);
     lv_obj_add_flag(entry, LV_OBJ_FLAG_CLICKABLE);
 
     // Store creature hash in user_data for click handler
-    // Allocate memory for hash and store pointer
     uint8_t *hash_copy = lv_malloc(8);
     if (hash_copy) {
         memcpy(hash_copy, creature->hash, 8);
@@ -235,24 +330,21 @@ static lv_obj_t *create_creature_entry(lv_obj_t *parent, const creature_record_t
     lv_obj_add_event_cb(entry, list_item_event_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(entry, list_item_delete_cb, LV_EVENT_DELETE, NULL);
 
-    // Row 1: ID and Rarity
+    // Row 1: ID and Rarity (transparent row container)
     lv_obj_t *row1 = lv_obj_create(entry);
     lv_obj_set_size(row1, LCD_WIDTH - 24, 20);
     lv_obj_align(row1, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_style_bg_opa(row1, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(row1, 0, 0);
-    lv_obj_set_style_pad_all(row1, 0, 0);
+    lv_obj_add_style(row1, &s_style_entry_row, 0);
 
     // ID label (#001, #002, etc.)
     char id_str[8];
     snprintf(id_str, sizeof(id_str), "#%03" PRIu32, index);
     lv_obj_t *id_label = lv_label_create(row1);
     lv_label_set_text(id_label, id_str);
-    lv_obj_set_style_text_color(id_label, lv_color_hex(0xAAAAAA), 0);
-    lv_obj_set_style_text_font(id_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(id_label, &s_style_text_gray, 0);
     lv_obj_align(id_label, LV_ALIGN_LEFT_MID, 0, 0);
 
-    // Rarity stars (★★★☆☆)
+    // Rarity stars - need dynamic color so use inline setter just for color
     char stars_str[32];
     int filled = creature->rarity;
     int empty = 5 - filled;
@@ -267,8 +359,7 @@ static lv_obj_t *create_creature_entry(lv_obj_t *parent, const creature_record_t
     // Row 2: Name
     lv_obj_t *name_label = lv_label_create(entry);
     lv_label_set_text(name_label, creature->name);
-    lv_obj_set_style_text_color(name_label, lv_color_white(), 0);
-    lv_obj_set_style_text_font(name_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(name_label, &s_style_text_white, 0);
     lv_obj_align(name_label, LV_ALIGN_TOP_LEFT, 0, 22);
     lv_label_set_long_mode(name_label, LV_LABEL_LONG_DOT);
     lv_obj_set_width(name_label, LCD_WIDTH - 24);
@@ -280,8 +371,7 @@ static lv_obj_t *create_creature_entry(lv_obj_t *parent, const creature_record_t
 
     lv_obj_t *info_label = lv_label_create(entry);
     lv_label_set_text(info_label, info_str);
-    lv_obj_set_style_text_color(info_label, lv_color_hex(0x888888), 0);
-    lv_obj_set_style_text_font(info_label, &lv_font_montserrat_14, 0);
+    lv_obj_add_style(info_label, &s_style_text_muted, 0);
     lv_obj_align(info_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 
     return entry;

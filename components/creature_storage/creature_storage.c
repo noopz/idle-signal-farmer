@@ -125,7 +125,7 @@ esp_err_t creature_storage_init(void)
     if (storage_is_available()) {
         esp_err_t load_ret = creature_storage_load();
         if (load_ret == ESP_OK) {
-            ESP_LOGI(TAG, "Loaded %lu creatures from %s", s_stats.total_creatures,
+            ESP_LOGI(TAG, "Loaded %" PRIu32 " creatures from %s", s_stats.total_creatures,
                      storage_get_type() == STORAGE_SDCARD ? "SD card" : "internal flash");
         } else {
             ESP_LOGI(TAG, "No saved collection found");
@@ -139,7 +139,7 @@ esp_err_t creature_storage_init(void)
     s_stats.session_new_creatures = 0;
 
     s_catches_since_save = 0;
-    ESP_LOGI(TAG, "Creature storage initialized with %lu existing creatures", s_stats.session_start_count);
+    ESP_LOGI(TAG, "Creature storage initialized with %" PRIu32 " existing creatures", s_stats.session_start_count);
     return ESP_OK;
 }
 
@@ -354,8 +354,10 @@ uint32_t creature_storage_get_page(creature_record_t *records, uint32_t max_coun
     creature_storage_iterate(collect_callback, &ctx);
 
     // Simple bubble sort for small pages (would use qsort for larger sets)
-    for (uint32_t i = 0; i < ctx.count - 1; i++) {
-        for (uint32_t j = 0; j < ctx.count - i - 1; j++) {
+    // Guard against underflow when ctx.count is 0 or 1
+    if (ctx.count > 1) {
+        for (uint32_t i = 0; i < ctx.count - 1; i++) {
+            for (uint32_t j = 0; j < ctx.count - i - 1; j++) {
             bool swap = false;
             switch (sort) {
                 case SORT_RECENT:
@@ -376,6 +378,7 @@ uint32_t creature_storage_get_page(creature_record_t *records, uint32_t max_coun
                 records[j] = records[j + 1];
                 records[j + 1] = tmp;
             }
+            }
         }
     }
 
@@ -395,7 +398,7 @@ esp_err_t creature_storage_save(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    ESP_LOGI(TAG, "Saving %lu creatures to %s", s_stats.total_creatures, filepath);
+    ESP_LOGI(TAG, "Saving %" PRIu32 " creatures to %s", s_stats.total_creatures, filepath);
 
     // Create JSON array
     cJSON *root = cJSON_CreateArray();
@@ -461,7 +464,7 @@ esp_err_t creature_storage_save(void)
     cJSON_Delete(root);
 
     if (written == strlen(json_str)) {
-        ESP_LOGI(TAG, "Successfully saved %lu creatures", s_stats.total_creatures);
+        ESP_LOGI(TAG, "Successfully saved %" PRIu32 " creatures", s_stats.total_creatures);
 
         // Also save count to NVS as backup
         if (s_nvs_handle) {
@@ -632,6 +635,6 @@ esp_err_t creature_storage_load(void)
 
     cJSON_Delete(root);
 
-    ESP_LOGI(TAG, "Loaded %lu creatures from SD card", loaded);
+    ESP_LOGI(TAG, "Loaded %" PRIu32 " creatures from SD card", loaded);
     return ESP_OK;
 }

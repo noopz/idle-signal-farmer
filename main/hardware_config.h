@@ -17,17 +17,19 @@
 
 #define LCD_WIDTH       240
 #define LCD_HEIGHT      320
-#define LCD_PIXEL_CLK   (40 * 1000 * 1000)  // 40MHz
+#define LCD_PIXEL_CLK   (80 * 1000 * 1000)  // 80MHz (matches demo for better quality)
 
 // =============================================================================
-// Touch Controller (CST328 via I2C)
+// Touch Controller (CST328 via DEDICATED I2C bus)
+// NOTE: Demo uses I2C_NUM_1 for touch, separate from other I2C peripherals
 // =============================================================================
-#define TOUCH_I2C_NUM   I2C_NUM_0
+#define TOUCH_I2C_NUM   I2C_NUM_1   // Dedicated I2C bus for touch (matches demo)
 #define TOUCH_SDA_PIN   1
 #define TOUCH_SCL_PIN   3
 #define TOUCH_INT_PIN   4
 #define TOUCH_RST_PIN   2
-#define TOUCH_I2C_ADDR  0x1A  // CST328 default address
+#define TOUCH_I2C_ADDR  0x1A        // CST328 default address
+#define TOUCH_I2C_FREQ  400000      // 400kHz
 
 // =============================================================================
 // Audio (PCM5101 DAC via I2S)

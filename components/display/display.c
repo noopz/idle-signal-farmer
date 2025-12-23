@@ -7,6 +7,7 @@
 #include "display.h"
 #include "touch.h"
 #include "screens.h"
+#include "screenshot.h"
 #include "hardware_config.h"
 
 #include <string.h>
@@ -14,6 +15,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_lcd_panel_ops.h"
@@ -21,6 +23,9 @@
 #include "driver/gpio.h"
 #include "driver/i2c.h"
 #include "lvgl.h"
+
+/* LVGL tick period in milliseconds */
+#define LVGL_TICK_PERIOD_MS 2
 
 static const char *TAG = "display";
 
@@ -66,44 +71,32 @@ static void lvgl_unlock(void)
 }
 
 /**
+ * LVGL tick timer callback - called periodically to advance LVGL's internal clock
+ * This is CRITICAL for LVGL to know when to redraw!
+ */
+static void lvgl_tick_cb(void *arg)
+{
+    lv_tick_inc(LVGL_TICK_PERIOD_MS);
+}
+
+/**
  * LVGL flush callback - sends buffer to ST7789
  */
 static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
 {
-    int x1 = area->x1;
-    int y1 = area->y1;
-    int x2 = area->x2;
-    int y2 = area->y2;
-
-    /* Send the pixel data to the LCD */
-    esp_lcd_panel_draw_bitmap(s_panel_handle, x1, y1, x2 + 1, y2 + 1, px_map);
-
-    /* Inform LVGL that flushing is complete */
+    esp_lcd_panel_draw_bitmap(s_panel_handle, area->x1, area->y1,
+                               area->x2 + 1, area->y2 + 1, px_map);
     lv_display_flush_ready(display);
 }
 
 
 /**
- * Initialize touch controller (CST328)
+ * Hardware reset for touch controller (CST328)
+ * Note: I2C initialization is done in touch_driver_init() in touch.c
  */
 static esp_err_t touch_init(void)
 {
-    // Initialize I2C for touch
-    i2c_config_t i2c_cfg = {
-        .mode = I2C_MODE_MASTER,
-        .sda_io_num = TOUCH_SDA_PIN,
-        .scl_io_num = TOUCH_SCL_PIN,
-        .sda_pullup_en = GPIO_PULLUP_ENABLE,
-        .scl_pullup_en = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = 400000,
-    };
-    esp_err_t ret = i2c_param_config(TOUCH_I2C_NUM, &i2c_cfg);
-    if (ret != ESP_OK) return ret;
-
-    ret = i2c_driver_install(TOUCH_I2C_NUM, I2C_MODE_MASTER, 0, 0, 0);
-    if (ret != ESP_OK) return ret;
-
-    // Reset touch controller
+    // Reset touch controller hardware
     gpio_config_t rst_cfg = {
         .pin_bit_mask = (1ULL << TOUCH_RST_PIN),
         .mode = GPIO_MODE_OUTPUT,
@@ -114,7 +107,7 @@ static esp_err_t touch_init(void)
     gpio_set_level(TOUCH_RST_PIN, 1);
     vTaskDelay(pdMS_TO_TICKS(50));
 
-    ESP_LOGI(TAG, "Touch controller initialized");
+    ESP_LOGI(TAG, "Touch controller hardware reset complete");
     return ESP_OK;
 }
 
@@ -150,9 +143,10 @@ esp_err_t display_init(void)
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST, &io_cfg, &io_handle));
 
     // Create LCD panel (ST7789)
+    // NOTE: Demo uses RGB, not BGR!
     esp_lcd_panel_dev_config_t panel_cfg = {
         .reset_gpio_num = LCD_RST_PIN,
-        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,  // RGB (matches demo exactly)
         .bits_per_pixel = 16,
     };
     ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(io_handle, &panel_cfg, &s_panel_handle));
@@ -160,10 +154,69 @@ esp_err_t display_init(void)
     // Initialize panel
     ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel_handle));
     ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel_handle));
-    ESP_ERROR_CHECK(esp_lcd_panel_invert_color(s_panel_handle, true));  // ST7789 needs color inversion
-    ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(s_panel_handle, false));
-    ESP_ERROR_CHECK(esp_lcd_panel_mirror(s_panel_handle, false, false));
-    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel_handle, true));
+
+    // =========================================================================
+    // Vendor-specific ST7789 initialization (from Waveshare Vernon_ST7789T.c)
+    // These settings are CRITICAL for proper display quality!
+    // Order and values must match demo EXACTLY
+    // =========================================================================
+    ESP_LOGI(TAG, "Applying ST7789 vendor tuning...");
+
+    // MADCTL (0x36) - Memory Data Access Control - CRITICAL for orientation!
+    // Bit 7 (MY): Row Address Order
+    // Bit 6 (MX): Column Address Order (horizontal mirror)
+    // Bit 5 (MV): Row/Column Exchange
+    // 0x40 = MX set = mirror horizontally to fix backwards text
+    esp_lcd_panel_io_tx_param(io_handle, 0x36, (uint8_t[]){0x40}, 1);
+
+    // RAM Control (0xB0) - Demo sends this first!
+    esp_lcd_panel_io_tx_param(io_handle, 0xB0, (uint8_t[]){0x00, 0xE8}, 2);
+
+    // Porch Setting (0xB2) - critical for display quality
+    esp_lcd_panel_io_tx_param(io_handle, 0xB2, (uint8_t[]){0x0c, 0x0c, 0x00, 0x33, 0x33}, 5);
+
+    // Gate Control (0xB7) - VCOM voltage tuning
+    esp_lcd_panel_io_tx_param(io_handle, 0xB7, (uint8_t[]){0x75}, 1);
+
+    // VCOM Setting (0xBB)
+    esp_lcd_panel_io_tx_param(io_handle, 0xBB, (uint8_t[]){0x1A}, 1);
+
+    // LCM Control (0xC0)
+    esp_lcd_panel_io_tx_param(io_handle, 0xC0, (uint8_t[]){0x80}, 1);
+
+    // VDV and VRH Command Enable (0xC2)
+    esp_lcd_panel_io_tx_param(io_handle, 0xC2, (uint8_t[]){0x01, 0xff}, 2);
+
+    // VRH Set (0xC3)
+    esp_lcd_panel_io_tx_param(io_handle, 0xC3, (uint8_t[]){0x13}, 1);
+
+    // VDV Set (0xC4)
+    esp_lcd_panel_io_tx_param(io_handle, 0xC4, (uint8_t[]){0x20}, 1);
+
+    // Frame Rate Control (0xC6) - 60Hz
+    esp_lcd_panel_io_tx_param(io_handle, 0xC6, (uint8_t[]){0x0F}, 1);
+
+    // Power Control 1 (0xD0)
+    esp_lcd_panel_io_tx_param(io_handle, 0xD0, (uint8_t[]){0xA4, 0xA1}, 2);
+
+    // Positive Voltage Gamma Control (0xE0) - critical for color quality
+    esp_lcd_panel_io_tx_param(io_handle, 0xE0, (uint8_t[]){
+        0xD0, 0x0D, 0x14, 0x0D, 0x0D, 0x09, 0x38, 0x44,
+        0x4E, 0x3A, 0x17, 0x18, 0x2F, 0x30}, 14);
+
+    // Negative Voltage Gamma Control (0xE1)
+    esp_lcd_panel_io_tx_param(io_handle, 0xE1, (uint8_t[]){
+        0xD0, 0x09, 0x0F, 0x08, 0x07, 0x14, 0x37, 0x44,
+        0x4D, 0x38, 0x15, 0x16, 0x2C, 0x2E}, 14);
+
+    // Color Inversion ON (0x21) - ST7789 specific
+    esp_lcd_panel_io_tx_param(io_handle, 0x21, NULL, 0);
+
+    // Display ON (0x29)
+    esp_lcd_panel_io_tx_param(io_handle, 0x29, NULL, 0);
+
+    // Don't call esp_lcd_panel_mirror/swap - we set MADCTL directly above
+    ESP_LOGI(TAG, "ST7789 vendor tuning complete");
 
     // Initialize touch
     touch_init();
@@ -183,6 +236,16 @@ esp_err_t display_init(void)
 
     // Initialize LVGL library
     lv_init();
+
+    // Create LVGL tick timer - CRITICAL: LVGL needs this to know when time passes!
+    const esp_timer_create_args_t lvgl_tick_timer_args = {
+        .callback = &lvgl_tick_cb,
+        .name = "lvgl_tick"
+    };
+    esp_timer_handle_t lvgl_tick_timer = NULL;
+    ESP_ERROR_CHECK(esp_timer_create(&lvgl_tick_timer_args, &lvgl_tick_timer));
+    ESP_ERROR_CHECK(esp_timer_start_periodic(lvgl_tick_timer, LVGL_TICK_PERIOD_MS * 1000));
+    ESP_LOGI(TAG, "LVGL tick timer started (%d ms period)", LVGL_TICK_PERIOD_MS);
 
     // Allocate draw buffers in PSRAM (2 buffers for double buffering)
     size_t buf_size = LCD_WIDTH * LVGL_BUFFER_HEIGHT * sizeof(lv_color_t);
@@ -236,6 +299,11 @@ esp_err_t display_init(void)
         ESP_LOGE(TAG, "Failed to initialize navigation system");
         return nav_ret;
     }
+
+    // Show initial splash screen (nav_init no longer does this)
+    lvgl_lock();
+    nav_goto(SCREEN_SPLASH, NULL);
+    lvgl_unlock();
 
     ESP_LOGI(TAG, "Display initialized: %dx%d", LCD_WIDTH, LCD_HEIGHT);
     return ESP_OK;
@@ -306,4 +374,13 @@ uint16_t display_get_width(void)
 uint16_t display_get_height(void)
 {
     return LCD_HEIGHT;
+}
+
+esp_err_t display_screenshot(void)
+{
+    /* Take screenshot with proper LVGL locking */
+    lvgl_lock();
+    esp_err_t ret = screenshot_capture_hex();
+    lvgl_unlock();
+    return ret;
 }
