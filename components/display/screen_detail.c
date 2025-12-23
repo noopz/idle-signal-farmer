@@ -17,6 +17,11 @@
 
 static const char *TAG = "detail_screen";
 
+// Simple text rating display
+static const char *RATING_STRINGS[] = {
+    "0 Star", "1 Star", "2 Star", "3 Star", "4 Star", "5 Star",
+};
+
 /**
  * Create a procedural device avatar icon from hash
  */
@@ -211,12 +216,13 @@ lv_obj_t *create_detail_screen(void *data)
     lv_label_set_long_mode(name_label, LV_LABEL_LONG_WRAP);
     lv_obj_align(name_label, LV_ALIGN_TOP_LEFT, 58, 0); // 48px avatar + 10px spacing
 
-    // === Rarity stars with color and name ===
-    char rarity_str[40];
-    int filled = creature.rarity;
-    int empty = 5 - filled;
-    snprintf(rarity_str, sizeof(rarity_str), "%.*s%.*s %s",
-             filled, "★★★★★", empty, "☆☆☆☆☆", get_rarity_name(creature.rarity));
+    // === Rarity display with color and name ===
+    int rating = creature.rarity;
+    if (rating < 0) rating = 0;
+    if (rating > 5) rating = 5;
+
+    char rarity_str[64];
+    snprintf(rarity_str, sizeof(rarity_str), "%s %s", RATING_STRINGS[rating], get_rarity_name(creature.rarity));
 
     lv_obj_t *rarity_label = lv_label_create(content);
     lv_label_set_text(rarity_label, rarity_str);

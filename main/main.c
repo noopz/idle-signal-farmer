@@ -98,8 +98,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing fingerprint engine...");
     fingerprint_init();
 
-    // DISABLED - causes watchdog crash when combined with list screen
-    // TODO: Investigate BLE + list screen interaction
+    // DISABLED for debugging display issues
     // ESP_LOGI(TAG, "Initializing BLE scanner...");
     // ble_scanner_init();
 
@@ -115,7 +114,7 @@ void app_main(void)
     // Switch to main collection screen
     display_show_collection();
 
-    ESP_LOGI(TAG, "Ready! Scanning for creatures... (Audio disabled)");
+    ESP_LOGI(TAG, "Ready! Scanning for BLE devices...");
 
     ESP_LOGI(TAG, "Serial commands: 'ss' for screenshot, 'help' for list");
 

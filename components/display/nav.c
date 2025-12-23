@@ -137,6 +137,9 @@ bool nav_back(void)
         return false;
     }
 
+    // Get old screen before creating new one
+    lv_obj_t *old_screen = lv_scr_act();
+
     // Create the previous screen
     lv_obj_t *prev_screen = creator(prev.data);
     if (!prev_screen) {
@@ -146,6 +149,11 @@ bool nav_back(void)
 
     // Load screen immediately
     lv_scr_load(prev_screen);
+
+    // Delete old screen to free memory
+    if (old_screen && old_screen != prev_screen) {
+        lv_obj_del(old_screen);
+    }
 
     // Update current screen
     s_current_screen = prev.screen;

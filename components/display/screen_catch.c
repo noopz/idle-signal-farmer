@@ -21,6 +21,11 @@
 
 static const char *TAG = "screen_catch";
 
+// Simple text rating display
+static const char *RATING_STRINGS[] = {
+    "0 Star", "1 Star", "2 Star", "3 Star", "4 Star", "5 Star",
+};
+
 /* State */
 static lv_obj_t *s_catch_overlay = NULL;
 
@@ -90,19 +95,20 @@ static void update_catch_overlay_content(void)
     lv_obj_t *info_label = lv_obj_get_child(card, 2);
     if (info_label) {
         char info_str[64];
-        snprintf(info_str, sizeof(info_str), "%s %s %s",
-                 record.manufacturer, "·", record.type);
+        snprintf(info_str, sizeof(info_str), "%s | %s",
+                 record.manufacturer, record.type);
         lv_label_set_text(info_label, info_str);
     }
 
     // Rarity label (child 3 of card)
     lv_obj_t *rarity_label = lv_obj_get_child(card, 3);
     if (rarity_label) {
-        char rarity_str[32];
-        int filled = record.rarity;
-        int empty = 5 - filled;
-        snprintf(rarity_str, sizeof(rarity_str), "%.*s%.*s %s",
-                 filled, "★★★★★", empty, "☆☆☆☆☆", get_rarity_name(record.rarity));
+        int rating = record.rarity;
+        if (rating < 0) rating = 0;
+        if (rating > 5) rating = 5;
+
+        char rarity_str[64];
+        snprintf(rarity_str, sizeof(rarity_str), "%s %s", RATING_STRINGS[rating], get_rarity_name(record.rarity));
         lv_label_set_text(rarity_label, rarity_str);
         lv_obj_set_style_text_color(rarity_label, lv_color_hex(get_rarity_color_hex(record.rarity)), 0);
     }
@@ -317,9 +323,9 @@ void nav_check_catch_queue(void)
     lv_obj_set_width(info_label, 180);
     lv_obj_align(info_label, LV_ALIGN_TOP_MID, 0, 80);
 
-    // Rarity stars with color and name
+    // Rarity stars with color and name (placeholder, will be updated)
     lv_obj_t *rarity_label = lv_label_create(card);
-    lv_label_set_text(rarity_label, "★★★☆☆");
+    lv_label_set_text(rarity_label, RATING_STRINGS[3]);
     lv_obj_set_style_text_color(rarity_label, lv_color_hex(0xFFD700), 0);
     lv_obj_set_style_text_font(rarity_label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_align(rarity_label, LV_TEXT_ALIGN_CENTER, 0);

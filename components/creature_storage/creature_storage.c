@@ -24,6 +24,9 @@ static const char *TAG = "creature_storage";
 // Maximum creatures to store in memory
 #define MAX_CREATURES 1000
 
+// DEBUG: Limit creatures for testing (set to 0 to disable limit)
+#define DEBUG_MAX_CREATURES 20
+
 // Hash table for fast lookup
 #define HASH_TABLE_SIZE 256
 
@@ -152,6 +155,14 @@ esp_err_t creature_storage_add(const device_fingerprint_t *fp)
         creature_storage_update_sighting(fp->hash, fp->features.rssi_avg);
         return ESP_ERR_INVALID_STATE;
     }
+
+    // DEBUG: Limit creature count for testing
+#if DEBUG_MAX_CREATURES > 0
+    if (s_stats.total_creatures >= DEBUG_MAX_CREATURES) {
+        // Silently ignore new creatures when at limit
+        return ESP_ERR_NO_MEM;
+    }
+#endif
 
     // Check pool space
     if (s_pool_index >= MAX_CREATURES) {
@@ -548,6 +559,14 @@ esp_err_t creature_storage_load(void)
             ESP_LOGW(TAG, "Creature pool full, stopping load");
             break;
         }
+
+        // DEBUG: Limit creature count for testing
+#if DEBUG_MAX_CREATURES > 0
+        if (loaded >= DEBUG_MAX_CREATURES) {
+            ESP_LOGW(TAG, "DEBUG: Limiting to %d creatures", DEBUG_MAX_CREATURES);
+            break;
+        }
+#endif
 
         creature_node_t *node = &s_creature_pool[s_pool_index++];
         creature_record_t *rec = &node->record;

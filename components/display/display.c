@@ -30,6 +30,7 @@
 static const char *TAG = "display";
 
 static esp_lcd_panel_handle_t s_panel_handle = NULL;
+static esp_lcd_panel_io_handle_t s_io_handle = NULL;
 static lv_display_t *s_lv_display = NULL;
 static SemaphoreHandle_t s_lvgl_mux = NULL;
 
@@ -80,13 +81,36 @@ static void lvgl_tick_cb(void *arg)
 }
 
 /**
+ * SPI transaction complete callback - called from ISR when DMA transfer finishes
+ * This notifies LVGL that the flush is complete so it can proceed with the next buffer.
+ */
+static bool lcd_trans_done_cb(esp_lcd_panel_io_handle_t panel_io,
+                               esp_lcd_panel_io_event_data_t *edata, void *user_ctx)
+{
+    (void)panel_io;
+    (void)edata;
+    (void)user_ctx;
+
+    // Notify LVGL that flush is complete (ISR-safe in LVGL 9)
+    if (s_lv_display) {
+        lv_display_flush_ready(s_lv_display);
+    }
+    return false;
+}
+
+/**
  * LVGL flush callback - sends buffer to ST7789
+ * This just queues the DMA transaction and returns immediately.
+ * The ISR callback will notify LVGL when DMA completes.
  */
 static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
 {
+    (void)display;  // We use static s_lv_display in ISR instead
+
+    // Queue the DMA transaction and return immediately
+    // ISR will call lv_display_flush_ready() when complete
     esp_lcd_panel_draw_bitmap(s_panel_handle, area->x1, area->y1,
                                area->x2 + 1, area->y2 + 1, px_map);
-    lv_display_flush_ready(display);
 }
 
 
@@ -129,8 +153,7 @@ esp_err_t display_init(void)
     };
     ESP_ERROR_CHECK(spi_bus_initialize(LCD_HOST, &bus_cfg, SPI_DMA_CH_AUTO));
 
-    // Create LCD panel IO
-    esp_lcd_panel_io_handle_t io_handle = NULL;
+    // Create LCD panel IO with DMA completion callback
     esp_lcd_panel_io_spi_config_t io_cfg = {
         .dc_gpio_num = LCD_DC_PIN,
         .cs_gpio_num = LCD_CS_PIN,
@@ -139,8 +162,10 @@ esp_err_t display_init(void)
         .lcd_param_bits = 8,
         .spi_mode = 0,
         .trans_queue_depth = 10,
+        .on_color_trans_done = lcd_trans_done_cb,  // Called when DMA completes
+        .user_ctx = NULL,  // Will use static s_lv_display
     };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST, &io_cfg, &io_handle));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST, &io_cfg, &s_io_handle));
 
     // Create LCD panel (ST7789)
     // NOTE: Demo uses RGB, not BGR!
@@ -149,7 +174,7 @@ esp_err_t display_init(void)
         .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,  // RGB (matches demo exactly)
         .bits_per_pixel = 16,
     };
-    ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(io_handle, &panel_cfg, &s_panel_handle));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_st7789(s_io_handle, &panel_cfg, &s_panel_handle));
 
     // Initialize panel
     ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel_handle));
@@ -167,53 +192,53 @@ esp_err_t display_init(void)
     // Bit 6 (MX): Column Address Order (horizontal mirror)
     // Bit 5 (MV): Row/Column Exchange
     // 0x40 = MX set = mirror horizontally to fix backwards text
-    esp_lcd_panel_io_tx_param(io_handle, 0x36, (uint8_t[]){0x40}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0x36, (uint8_t[]){0x40}, 1);
 
     // RAM Control (0xB0) - Demo sends this first!
-    esp_lcd_panel_io_tx_param(io_handle, 0xB0, (uint8_t[]){0x00, 0xE8}, 2);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xB0, (uint8_t[]){0x00, 0xE8}, 2);
 
     // Porch Setting (0xB2) - critical for display quality
-    esp_lcd_panel_io_tx_param(io_handle, 0xB2, (uint8_t[]){0x0c, 0x0c, 0x00, 0x33, 0x33}, 5);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xB2, (uint8_t[]){0x0c, 0x0c, 0x00, 0x33, 0x33}, 5);
 
     // Gate Control (0xB7) - VCOM voltage tuning
-    esp_lcd_panel_io_tx_param(io_handle, 0xB7, (uint8_t[]){0x75}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xB7, (uint8_t[]){0x75}, 1);
 
     // VCOM Setting (0xBB)
-    esp_lcd_panel_io_tx_param(io_handle, 0xBB, (uint8_t[]){0x1A}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xBB, (uint8_t[]){0x1A}, 1);
 
     // LCM Control (0xC0)
-    esp_lcd_panel_io_tx_param(io_handle, 0xC0, (uint8_t[]){0x80}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xC0, (uint8_t[]){0x80}, 1);
 
     // VDV and VRH Command Enable (0xC2)
-    esp_lcd_panel_io_tx_param(io_handle, 0xC2, (uint8_t[]){0x01, 0xff}, 2);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xC2, (uint8_t[]){0x01, 0xff}, 2);
 
     // VRH Set (0xC3)
-    esp_lcd_panel_io_tx_param(io_handle, 0xC3, (uint8_t[]){0x13}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xC3, (uint8_t[]){0x13}, 1);
 
     // VDV Set (0xC4)
-    esp_lcd_panel_io_tx_param(io_handle, 0xC4, (uint8_t[]){0x20}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xC4, (uint8_t[]){0x20}, 1);
 
     // Frame Rate Control (0xC6) - 60Hz
-    esp_lcd_panel_io_tx_param(io_handle, 0xC6, (uint8_t[]){0x0F}, 1);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xC6, (uint8_t[]){0x0F}, 1);
 
     // Power Control 1 (0xD0)
-    esp_lcd_panel_io_tx_param(io_handle, 0xD0, (uint8_t[]){0xA4, 0xA1}, 2);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xD0, (uint8_t[]){0xA4, 0xA1}, 2);
 
     // Positive Voltage Gamma Control (0xE0) - critical for color quality
-    esp_lcd_panel_io_tx_param(io_handle, 0xE0, (uint8_t[]){
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xE0, (uint8_t[]){
         0xD0, 0x0D, 0x14, 0x0D, 0x0D, 0x09, 0x38, 0x44,
         0x4E, 0x3A, 0x17, 0x18, 0x2F, 0x30}, 14);
 
     // Negative Voltage Gamma Control (0xE1)
-    esp_lcd_panel_io_tx_param(io_handle, 0xE1, (uint8_t[]){
+    esp_lcd_panel_io_tx_param(s_io_handle, 0xE1, (uint8_t[]){
         0xD0, 0x09, 0x0F, 0x08, 0x07, 0x14, 0x37, 0x44,
         0x4D, 0x38, 0x15, 0x16, 0x2C, 0x2E}, 14);
 
     // Color Inversion ON (0x21) - ST7789 specific
-    esp_lcd_panel_io_tx_param(io_handle, 0x21, NULL, 0);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0x21, NULL, 0);
 
     // Display ON (0x29)
-    esp_lcd_panel_io_tx_param(io_handle, 0x29, NULL, 0);
+    esp_lcd_panel_io_tx_param(s_io_handle, 0x29, NULL, 0);
 
     // Don't call esp_lcd_panel_mirror/swap - we set MADCTL directly above
     ESP_LOGI(TAG, "ST7789 vendor tuning complete");

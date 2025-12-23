@@ -20,6 +20,7 @@ static const char *TAG = "audio";
 static i2s_chan_handle_t s_tx_handle = NULL;
 static uint8_t s_volume = 70;  // 0-100
 static bool s_muted = false;
+static bool s_initialized = false;
 
 // Sample buffer for synthesis - MUST be in DMA-capable memory
 #define SAMPLE_RATE 44100
@@ -116,12 +117,14 @@ esp_err_t audio_init(void)
     ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_tx_handle, &std_cfg));
     ESP_ERROR_CHECK(i2s_channel_enable(s_tx_handle));
 
+    s_initialized = true;
     ESP_LOGI(TAG, "Audio initialized");
     return ESP_OK;
 }
 
 void audio_play_startup(void)
 {
+    if (!s_initialized) return;
     ESP_LOGI(TAG, "Playing startup sound");
 
     // Three-note ascending arpeggio (C5 -> E5 -> G5)
@@ -137,6 +140,7 @@ void audio_play_startup(void)
 
 void audio_play_catch(uint8_t rarity)
 {
+    if (!s_initialized) return;
     ESP_LOGI(TAG, "Playing catch sound (rarity %d)", rarity);
 
     // Different sound based on rarity
@@ -199,12 +203,14 @@ void audio_play_catch(uint8_t rarity)
 
 void audio_play_click(void)
 {
+    if (!s_initialized) return;
     generate_tone(s_sample_buffer, SAMPLE_BUFFER_SIZE, 1000.0f, 0.02f, 0.3f);
     play_buffer(s_sample_buffer, (size_t)(0.02f * SAMPLE_RATE));
 }
 
 void audio_play_error(void)
 {
+    if (!s_initialized) return;
     generate_tone(s_sample_buffer, SAMPLE_BUFFER_SIZE, 200.0f, 0.15f, 0.5f);
     play_buffer(s_sample_buffer, (size_t)(0.15f * SAMPLE_RATE));
     generate_tone(s_sample_buffer, SAMPLE_BUFFER_SIZE, 150.0f, 0.2f, 0.5f);

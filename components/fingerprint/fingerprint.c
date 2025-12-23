@@ -19,6 +19,35 @@ static const char *TAG = "fingerprint";
 // Last processed fingerprint
 static device_fingerprint_t s_last_fingerprint;
 
+// Recently seen hashes cache (to avoid processing same device repeatedly)
+#define RECENT_CACHE_SIZE 64
+static uint8_t s_recent_hashes[RECENT_CACHE_SIZE][8];
+static uint8_t s_recent_index = 0;
+static bool s_recent_initialized = false;
+
+// Check if hash was seen recently
+static bool is_recently_seen(const uint8_t hash[8])
+{
+    if (!s_recent_initialized) {
+        memset(s_recent_hashes, 0, sizeof(s_recent_hashes));
+        s_recent_initialized = true;
+    }
+
+    for (int i = 0; i < RECENT_CACHE_SIZE; i++) {
+        if (memcmp(s_recent_hashes[i], hash, 8) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Add hash to recently seen cache
+static void mark_recently_seen(const uint8_t hash[8])
+{
+    memcpy(s_recent_hashes[s_recent_index], hash, 8);
+    s_recent_index = (s_recent_index + 1) % RECENT_CACHE_SIZE;
+}
+
 // BLE Advertising Data Types (from Bluetooth Assigned Numbers)
 #define AD_TYPE_FLAGS                   0x01
 #define AD_TYPE_INCOMPLETE_16_UUID      0x02
@@ -235,7 +264,15 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
     uint8_t hash[8];
     fingerprint_compute_hash(&features, hash);
 
-    // Check if this is a new creature
+    // Quick check: skip if we've seen this hash recently (reduces CPU load)
+    if (is_recently_seen(hash)) {
+        return false;  // Already processed recently
+    }
+
+    // Mark as seen immediately to prevent duplicate processing
+    mark_recently_seen(hash);
+
+    // Check if this is a new creature (not in persistent storage)
     bool is_new = !creature_storage_exists(hash);
 
     // Update last fingerprint
