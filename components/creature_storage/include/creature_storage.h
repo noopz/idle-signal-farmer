@@ -119,3 +119,9 @@ esp_err_t creature_storage_save(void);
  * Load collection from SD card
  */
 esp_err_t creature_storage_load(void);
+
+/**
+ * Clear all creatures from storage
+ * Erases in-memory data and deletes saved file
+ */
+esp_err_t creature_storage_clear(void);

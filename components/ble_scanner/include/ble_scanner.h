@@ -17,6 +17,8 @@
 typedef struct {
     uint8_t addr[6];              // MAC address (may be randomized)
     uint8_t addr_type;            // Public, random, etc.
+    uint8_t event_type;           // Advertisement type (BLE_HCI_ADV_RPT_EVTYPE_*): ADV_IND, NONCONN_IND, SCAN_RSP, etc.
+                                  // Used for beacon filtering (NONCONN_IND), scan response merging, and connectable device detection
     int8_t rssi;                  // Signal strength
     uint8_t adv_data[255];        // Raw advertising data (BLE 5.0: up to 255 bytes)
     uint8_t adv_data_len;
@@ -56,7 +58,22 @@ void ble_scanner_register_callback(ble_scan_callback_t callback);
 typedef struct {
     uint32_t total_advertisements;
     uint32_t unique_devices;
+    uint32_t filtered_beacons;
+    uint32_t mutex_failures;
+    uint32_t pending_timeouts;          // SCAN_RSP never arrived
+    uint32_t pending_evictions;         // Buffer overflow, oldest entry evicted
+    uint32_t orphaned_scan_responses;   // SCAN_RSP arrived before ADV_IND
     uint32_t scan_duration_sec;
 } ble_scan_stats_t;
 
 void ble_scanner_get_stats(ble_scan_stats_t *stats);
+
+/**
+ * Process pending scan results from ring buffer.
+ * Call this from the main loop to handle BLE events in main task context.
+ * This does the heavy processing (fingerprinting, storage) outside the BLE callback.
+ *
+ * @param max_to_process Maximum number of events to process per call (0 = all)
+ * @return Number of events processed
+ */
+uint32_t ble_scanner_process_pending(uint32_t max_to_process);

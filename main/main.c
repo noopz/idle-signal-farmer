@@ -43,9 +43,27 @@ static void check_serial_commands(void)
                 // Process command
                 if (strcmp(s_cmd_buf, "ss") == 0 || strcmp(s_cmd_buf, "screenshot") == 0) {
                     display_screenshot();
+                } else if (strcmp(s_cmd_buf, "clear") == 0 || strcmp(s_cmd_buf, "reset") == 0) {
+                    printf("Clearing all creatures...\n");
+                    creature_storage_clear();
+                    printf("Done! Restart device or refresh UI.\n");
+                } else if (strcmp(s_cmd_buf, "stats") == 0) {
+                    ble_scan_stats_t stats;
+                    ble_scanner_get_stats(&stats);
+                    printf("\n=== BLE Scan Stats ===\n");
+                    printf("Total advertisements: %lu\n", (unsigned long)stats.total_advertisements);
+                    printf("Unique devices:       %lu\n", (unsigned long)stats.unique_devices);
+                    printf("Filtered beacons:     %lu\n", (unsigned long)stats.filtered_beacons);
+                    printf("Pending timeouts:     %lu\n", (unsigned long)stats.pending_timeouts);
+                    printf("Pending evictions:    %lu\n", (unsigned long)stats.pending_evictions);
+                    printf("Orphaned SCAN_RSP:    %lu\n", (unsigned long)stats.orphaned_scan_responses);
+                    printf("Mutex failures:       %lu\n", (unsigned long)stats.mutex_failures);
+                    printf("Scan duration:        %lu sec\n\n", (unsigned long)stats.scan_duration_sec);
                 } else if (strcmp(s_cmd_buf, "help") == 0) {
                     printf("\nCommands:\n");
                     printf("  ss, screenshot - Capture screenshot\n");
+                    printf("  clear, reset   - Clear all creatures\n");
+                    printf("  stats          - Show BLE scan statistics\n");
                     printf("  help           - Show this help\n\n");
                 }
 
@@ -98,10 +116,6 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing fingerprint engine...");
     fingerprint_init();
 
-    // DISABLED for debugging display issues
-    // ESP_LOGI(TAG, "Initializing BLE scanner...");
-    // ble_scanner_init();
-
     // DISABLED - audio crashes: audio_play_startup();
 
     // Splash screen is already shown by nav_init() during display_init()
@@ -114,15 +128,42 @@ void app_main(void)
     // Switch to main collection screen
     display_show_collection();
 
+    // Initialize BLE AFTER display is fully settled
+    // BLE PHY init conflicts with SPI DMA if done during display setup
+    ESP_LOGI(TAG, "Initializing BLE scanner...");
+    ble_scanner_init();
+
     ESP_LOGI(TAG, "Ready! Scanning for BLE devices...");
 
     ESP_LOGI(TAG, "Serial commands: 'ss' for screenshot, 'help' for list");
 
+    ESP_LOGI(TAG, "=== Entering main loop ===");
+
     // Main loop - process events
+    uint32_t loop_count = 0;
     while (1) {
         display_update();
         display_check_catch_queue();
+
+        // Process BLE scan results from ring buffer (heavy processing here, not in BLE callback)
+        // Process up to 5 per iteration to keep UI responsive
+        uint32_t processed = ble_scanner_process_pending(5);
+
         check_serial_commands();
+
+        // Debug: print stats every ~5 seconds (312 iterations at 16ms each)
+        loop_count++;
+        if (loop_count >= 312) {
+            loop_count = 0;
+            ble_scan_stats_t stats;
+            ble_scanner_get_stats(&stats);
+            ESP_LOGI(TAG, "BLE: %lu adv, %lu unique, %lu beacons, %lu processed this cycle",
+                     (unsigned long)stats.total_advertisements,
+                     (unsigned long)stats.unique_devices,
+                     (unsigned long)stats.filtered_beacons,
+                     (unsigned long)processed);
+        }
+
         vTaskDelay(pdMS_TO_TICKS(16)); // ~60fps
     }
 }

@@ -25,8 +25,20 @@ CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
 # BLE 5.0 extended scanning (255 bytes advertising data)
 CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=y
 
+# CRITICAL: Use external SPIRAM for BLE memory allocation
+# This avoids DMA-capable internal memory conflicts with SPI display
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+
+# Pin BLE host task to Core 1 (display SPI runs on Core 0)
+CONFIG_BT_NIMBLE_PINNED_TO_CORE_1=y
+CONFIG_BT_NIMBLE_PINNED_TO_CORE=1
+
 # Disable classic Bluetooth (not needed)
 CONFIG_BT_CLASSIC_ENABLED=n
+
+# CRITICAL: Keep SPI master in IRAM to avoid cache misses during BLE activity
+CONFIG_SPI_MASTER_IN_IRAM=y
+CONFIG_SPI_MASTER_ISR_IN_IRAM=y
 
 # FreeRTOS
 CONFIG_FREERTOS_HZ=1000

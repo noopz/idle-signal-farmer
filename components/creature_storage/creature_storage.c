@@ -657,3 +657,41 @@ esp_err_t creature_storage_load(void)
     ESP_LOGI(TAG, "Loaded %" PRIu32 " creatures from SD card", loaded);
     return ESP_OK;
 }
+
+esp_err_t creature_storage_clear(void)
+{
+    ESP_LOGW(TAG, "Clearing all creatures...");
+
+    // Clear in-memory data
+    memset(s_hash_table, 0, sizeof(s_hash_table));
+    memset(s_creature_pool, 0, sizeof(s_creature_pool));
+    s_pool_index = 0;
+
+    // Reset stats
+    memset(&s_stats, 0, sizeof(s_stats));
+    s_stats.session_start = esp_timer_get_time();
+
+    // Reset save counter
+    s_catches_since_save = 0;
+
+    // Delete saved file if storage is available
+    if (storage_is_available()) {
+        const char *filepath = storage_get_creatures_path();
+        if (filepath) {
+            if (remove(filepath) == 0) {
+                ESP_LOGI(TAG, "Deleted %s", filepath);
+            } else {
+                ESP_LOGW(TAG, "Could not delete %s (may not exist)", filepath);
+            }
+        }
+    }
+
+    // Clear NVS count
+    if (s_nvs_handle) {
+        nvs_erase_key(s_nvs_handle, "count");
+        nvs_commit(s_nvs_handle);
+    }
+
+    ESP_LOGI(TAG, "All creatures cleared!");
+    return ESP_OK;
+}
