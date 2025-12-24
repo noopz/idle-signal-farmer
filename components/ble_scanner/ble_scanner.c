@@ -153,8 +153,12 @@ static void process_raw_event(const raw_scan_event_t *raw)
 {
     uint8_t event_type = raw->event_type;
 
-    // Filter NONCONN_IND (beacons)
-    if (event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND) {
+    // Filter non-connectable advertisements:
+    // - NONCONN_IND (0x03): Non-connectable, non-scannable (basic beacons)
+    // - SCAN_IND (0x02): Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
+    // We only want ADV_IND (0x00) which are truly connectable devices
+    if (event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
+        event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
         s_stats.filtered_beacons++;
         return;
     }
@@ -193,9 +197,8 @@ static void process_raw_event(const raw_scan_event_t *raw)
             // Orphaned SCAN_RSP (arrived before ADV_IND) - skip it, device will be seen again
             s_stats.orphaned_scan_responses++;
         }
-    } else if (event_type == BLE_HCI_ADV_RPT_EVTYPE_ADV_IND ||
-               event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
-        // ADV_IND or SCAN_IND - store as pending, wait for SCAN_RSP
+    } else if (event_type == BLE_HCI_ADV_RPT_EVTYPE_ADV_IND) {
+        // ADV_IND only - connectable devices, store as pending, wait for SCAN_RSP
         pending_scan_t *pending = find_free_slot(s_pending_scans);
         if (pending) {
             memcpy(pending->addr, raw->addr, 6);
@@ -281,7 +284,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
             s_stats.total_advertisements++;
 
             // Quick filter for beacons (don't even put in ring buffer)
-            if (event->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND) {
+            // NONCONN_IND: Non-connectable beacons
+            // SCAN_IND: Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
+            if (event->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
+                event->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
                 s_stats.filtered_beacons++;
                 break;
             }
@@ -307,7 +313,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
             s_stats.total_advertisements++;
 
             // Quick filter for beacons (non-connectable)
-            if (event->ext_disc.legacy_event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND) {
+            // NONCONN_IND: Non-connectable beacons
+            // SCAN_IND: Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
+            if (event->ext_disc.legacy_event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
+                event->ext_disc.legacy_event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
                 s_stats.filtered_beacons++;
                 break;
             }
