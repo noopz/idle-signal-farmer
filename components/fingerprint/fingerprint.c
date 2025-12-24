@@ -314,15 +314,30 @@ void fingerprint_compute_hash(const fingerprint_features_t *features, uint8_t ha
     uint8_t buffer[256];
     size_t pos = 0;
 
-    // Include OUI (often preserved even in randomized MACs)
-    memcpy(&buffer[pos], features->oui, 3);
-    pos += 3;
-
-    // Include manufacturer ID and data (very stable identifier)
+    // Include manufacturer ID
     buffer[pos++] = features->manufacturer_id & 0xFF;
     buffer[pos++] = (features->manufacturer_id >> 8) & 0xFF;
-    memcpy(&buffer[pos], features->manufacturer_data, features->manufacturer_data_len);
-    pos += features->manufacturer_data_len;
+
+    // Handle Apple devices specially - they use rotating addresses and
+    // include volatile status bytes in manufacturer data
+    if (features->manufacturer_id == 0x004C && features->manufacturer_data_len >= 1) {
+        // For Apple: only use device type byte (byte 0) for fingerprinting
+        // This identifies AirPods, AirPods Pro, FindMy, etc. without volatile data
+        uint8_t apple_type = features->manufacturer_data[0];
+        buffer[pos++] = apple_type;
+
+        // For Apple devices, OUI changes with address rotation - skip it
+        // The device type + manufacturer ID is enough to identify the device category
+    } else {
+        // For non-Apple devices: include OUI and full manufacturer data
+        memcpy(&buffer[pos], features->oui, 3);
+        pos += 3;
+
+        if (features->manufacturer_data_len > 0) {
+            memcpy(&buffer[pos], features->manufacturer_data, features->manufacturer_data_len);
+            pos += features->manufacturer_data_len;
+        }
+    }
 
     // Include service UUIDs
     for (int i = 0; i < features->service_uuids_16_count; i++) {
