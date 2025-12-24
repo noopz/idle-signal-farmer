@@ -41,6 +41,10 @@ static lv_obj_t *(*get_screen_creator(screen_type_t screen))(void *)
             return create_detail_screen;
         case SCREEN_STATS:
             return create_stats_screen;
+        case SCREEN_SF_MAIN:
+            return create_sf_main_screen;
+        case SCREEN_SF_UPGRADES:
+            return create_sf_upgrades_screen;
         default:
             ESP_LOGE(TAG, "Unknown screen type: %d", screen);
             return NULL;
@@ -57,6 +61,8 @@ static const char *get_screen_name(screen_type_t screen)
         case SCREEN_LIST: return "LIST";
         case SCREEN_DETAIL: return "DETAIL";
         case SCREEN_STATS: return "STATS";
+        case SCREEN_SF_MAIN: return "SF_MAIN";
+        case SCREEN_SF_UPGRADES: return "SF_UPGRADES";
         default: return "UNKNOWN";
     }
 }

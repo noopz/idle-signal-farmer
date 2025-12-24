@@ -23,6 +23,10 @@
 #include "audio.h"
 #include "sdcard.h"
 #include "ble_log.h"
+#include "sf_state.h"
+#include "sf_ui.h"
+#include "screens.h"
+#include "esp_timer.h"
 
 static const char *TAG = "ble_pokemon";
 
@@ -137,9 +141,20 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing creature storage...");
     creature_storage_init();
 
+    // Initialize Signal Farmer state
+    ESP_LOGI(TAG, "Initializing Signal Farmer state...");
+    ret = sf_state_init();
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "Signal Farmer state initialization failed: %s", esp_err_to_name(ret));
+    }
+
     // DEBUG: Clear creatures on startup for easier testing
     ESP_LOGW(TAG, "DEBUG: Clearing creatures on startup");
     creature_storage_clear();
+
+    // DEBUG: Clear BLE log on startup
+    ESP_LOGW(TAG, "DEBUG: Clearing BLE log on startup");
+    ble_log_clear();
 
     ESP_LOGI(TAG, "Initializing catch queue...");
     catch_queue_init();
@@ -156,8 +171,16 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(16));
     }
 
-    // Switch to main collection screen
-    display_show_collection();
+    // Switch to Signal Farmer main screen (uses proper LVGL locking)
+    display_show_sf_main();
+
+    // CRITICAL: Force render of SF UI BEFORE starting BLE
+    // The complex SF UI must be fully rendered before BLE activates
+    // to avoid SPI DMA conflicts during the heavy initial draw
+    for (int i = 0; i < 10; i++) {  // ~160ms to fully render
+        display_update();
+        vTaskDelay(pdMS_TO_TICKS(16));
+    }
 
     // Initialize BLE AFTER display is fully settled
     // BLE PHY init conflicts with SPI DMA if done during display setup
@@ -172,15 +195,41 @@ void app_main(void)
 
     // Main loop - process events
     uint32_t loop_count = 0;
+    uint32_t autosave_count = 0;
+    const uint32_t AUTOSAVE_INTERVAL_MS = 60000;  // 60 seconds
+    const uint32_t LOOP_DELAY_MS = 16;
+    const uint32_t AUTOSAVE_LOOPS = AUTOSAVE_INTERVAL_MS / LOOP_DELAY_MS;  // ~3750 loops
+    static int64_t last_sf_check = 0;
+
     while (1) {
         display_update();
         display_check_catch_queue();
+
+        // Throttled dirty check for Signal Farmer UI (every 500ms)
+        int64_t now = esp_timer_get_time();
+        if (now - last_sf_check > 500000) {  // 500ms
+            if (sf_state_is_dirty() && nav_get_current_screen() == SCREEN_SF_MAIN) {
+                display_sf_update();  // Uses proper LVGL locking
+                sf_state_clear_dirty();
+            }
+            last_sf_check = now;
+        }
 
         // Process BLE scan results from ring buffer (heavy processing here, not in BLE callback)
         // Process up to 5 per iteration to keep UI responsive
         uint32_t processed = ble_scanner_process_pending(5);
 
         check_serial_commands();
+
+        // Auto-save Signal Farmer state every 60 seconds (non-blocking)
+        autosave_count++;
+        if (autosave_count >= AUTOSAVE_LOOPS) {
+            autosave_count = 0;
+            esp_err_t save_ret = sf_state_save();
+            if (save_ret != ESP_OK) {
+                ESP_LOGW(TAG, "Signal Farmer auto-save failed: %s", esp_err_to_name(save_ret));
+            }
+        }
 
         // Debug: print stats every ~5 seconds (312 iterations at 16ms each)
         loop_count++;
@@ -195,6 +244,6 @@ void app_main(void)
                      (unsigned long)processed);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(16)); // ~60fps
+        vTaskDelay(pdMS_TO_TICKS(LOOP_DELAY_MS)); // ~60fps
     }
 }

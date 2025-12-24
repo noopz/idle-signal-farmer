@@ -33,6 +33,11 @@ CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 CONFIG_BT_NIMBLE_PINNED_TO_CORE_1=y
 CONFIG_BT_NIMBLE_PINNED_TO_CORE=1
 
+# CRITICAL: Pin BT controller to Core 1 as well (must match NimBLE)
+# This avoids SPI DMA conflicts with display on Core 0
+CONFIG_BT_CTRL_PINNED_TO_CORE_1=y
+CONFIG_BT_CTRL_PINNED_TO_CORE=1
+
 # Disable classic Bluetooth (not needed)
 CONFIG_BT_CLASSIC_ENABLED=n
 

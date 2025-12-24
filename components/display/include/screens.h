@@ -19,6 +19,8 @@ typedef enum {
     SCREEN_LIST,
     SCREEN_DETAIL,
     SCREEN_STATS,
+    SCREEN_SF_MAIN,
+    SCREEN_SF_UPGRADES,
 } screen_type_t;
 
 /**

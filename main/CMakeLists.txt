@@ -10,5 +10,6 @@ idf_component_register(
         audio
         sdcard
         ble_log
+        signal_farmer
         lvgl__lvgl
 )

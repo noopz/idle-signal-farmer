@@ -41,6 +41,11 @@ void display_show_catch_animation(const char *name, uint8_t rarity);
 void display_show_stats(void);
 
 /**
+ * Show Signal Farmer main screen
+ */
+void display_show_sf_main(void);
+
+/**
  * Update display (call in main loop)
  */
 void display_update(void);
@@ -49,6 +54,11 @@ void display_update(void);
  * Check catch queue and show overlay if needed (call in main loop)
  */
 void display_check_catch_queue(void);
+
+/**
+ * Update Signal Farmer UI (call when state changes)
+ */
+void display_sf_update(void);
 
 /**
  * Get display width/height

@@ -9,6 +9,8 @@
 #include "screens.h"
 #include "screenshot.h"
 #include "hardware_config.h"
+#include "sf_ui.h"
+#include "sf_upgrades_ui.h"
 
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -27,12 +29,18 @@
 /* LVGL tick period in milliseconds */
 #define LVGL_TICK_PERIOD_MS 2
 
+/* LVGL task configuration - runs on Core 1 for SPI/BLE separation */
+#define LVGL_TASK_STACK_SIZE 8192
+#define LVGL_TASK_PRIORITY 5
+#define LVGL_TASK_CORE 1
+
 static const char *TAG = "display";
 
 static esp_lcd_panel_handle_t s_panel_handle = NULL;
 static esp_lcd_panel_io_handle_t s_io_handle = NULL;
 static lv_display_t *s_lv_display = NULL;
 static SemaphoreHandle_t s_lvgl_mux = NULL;
+static TaskHandle_t s_lvgl_task_handle = NULL;
 
 /* LVGL display buffers - allocated in PSRAM */
 #define LVGL_BUFFER_HEIGHT 40  /* Number of lines to buffer */
@@ -56,11 +64,35 @@ static void backlight_init(void)
 }
 
 /**
- * LVGL mutex lock callback
+ * LVGL mutex lock with timeout
+ * Returns true if lock acquired, false if timeout
+ *
+ * CRITICAL: Do NOT use portMAX_DELAY here!
+ * The LVGL task can hold the mutex for extended periods during lv_timer_handler().
+ * If the main loop blocks forever waiting, it starves IDLE0 and triggers watchdog.
+ *
+ * See: https://github.com/lvgl/lvgl/issues/6414
  */
-static void lvgl_lock(void)
+static bool lvgl_lock_timeout(uint32_t timeout_ms)
+{
+    return xSemaphoreTakeRecursive(s_lvgl_mux, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+/**
+ * LVGL mutex lock for initialization (can wait longer)
+ */
+static void lvgl_lock_init(void)
 {
     xSemaphoreTakeRecursive(s_lvgl_mux, portMAX_DELAY);
+}
+
+/**
+ * LVGL mutex lock for main loop operations (short timeout to prevent watchdog)
+ */
+static bool lvgl_lock(void)
+{
+    // 100ms timeout - long enough for most operations, short enough to prevent watchdog
+    return lvgl_lock_timeout(100);
 }
 
 /**
@@ -78,6 +110,42 @@ static void lvgl_unlock(void)
 static void lvgl_tick_cb(void *arg)
 {
     lv_tick_inc(LVGL_TICK_PERIOD_MS);
+}
+
+/**
+ * Dedicated LVGL task - runs on Core 1 to avoid conflicts with BLE on Core 0
+ *
+ * This is the RECOMMENDED architecture from the official lv_port_esp32:
+ * https://github.com/lvgl/lv_port_esp32/blob/master/main/main.c
+ *
+ * Key benefits:
+ * - LVGL runs independently on its own core
+ * - BLE stack on Core 0 doesn't compete for CPU time
+ * - SPI DMA transactions are more orderly
+ * - Mutex ensures thread-safe LVGL access from other tasks
+ */
+static void lvgl_task(void *arg)
+{
+    (void)arg;
+    ESP_LOGI(TAG, "LVGL task started on core %d", xPortGetCoreID());
+
+    while (1) {
+        // Take mutex before calling LVGL functions
+        if (xSemaphoreTakeRecursive(s_lvgl_mux, pdMS_TO_TICKS(50)) == pdTRUE) {
+            // lv_timer_handler returns the time until next scheduled task
+            uint32_t delay_ms = lv_timer_handler();
+            xSemaphoreGiveRecursive(s_lvgl_mux);
+
+            // Clamp delay to reasonable bounds
+            if (delay_ms < 5) delay_ms = 5;
+            if (delay_ms > 50) delay_ms = 50;
+
+            vTaskDelay(pdMS_TO_TICKS(delay_ms));
+        } else {
+            // Couldn't get mutex, wait a bit and try again
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
 }
 
 /**
@@ -109,8 +177,14 @@ static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t 
 
     // Queue the DMA transaction and return immediately
     // ISR will call lv_display_flush_ready() when complete
-    esp_lcd_panel_draw_bitmap(s_panel_handle, area->x1, area->y1,
-                               area->x2 + 1, area->y2 + 1, px_map);
+    esp_err_t ret = esp_lcd_panel_draw_bitmap(s_panel_handle, area->x1, area->y1,
+                                               area->x2 + 1, area->y2 + 1, px_map);
+
+    // CRITICAL: If SPI fails, we MUST still call flush_ready or LVGL hangs forever
+    if (ret != ESP_OK) {
+        ESP_LOGW("display", "SPI flush failed, forcing flush_ready to prevent hang");
+        lv_display_flush_ready(s_lv_display);
+    }
 }
 
 
@@ -161,7 +235,7 @@ esp_err_t display_init(void)
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
         .spi_mode = 0,
-        .trans_queue_depth = 10,
+        .trans_queue_depth = 20,  // Increased from 10 to reduce queue full errors
         .on_color_trans_done = lcd_trans_done_cb,  // Called when DMA completes
         .user_ctx = NULL,  // Will use static s_lv_display
     };
@@ -316,7 +390,8 @@ esp_err_t display_init(void)
     // Initialize navigation system
     // =========================================================================
 
-    lvgl_lock();
+    // Use lvgl_lock_init() during startup (LVGL task not running yet, safe to wait)
+    lvgl_lock_init();
     esp_err_t nav_ret = nav_init();
     lvgl_unlock();
 
@@ -325,11 +400,39 @@ esp_err_t display_init(void)
         return nav_ret;
     }
 
+    // =========================================================================
+    // Initialize Signal Farmer UI screens
+    // =========================================================================
+    // NOTE: Signal Farmer screens are now created on-demand by the navigation system
+    // No pre-initialization needed - screens are transient and created when navigated to
+
     // Show initial splash screen (nav_init no longer does this)
-    lvgl_lock();
+    // Use lvgl_lock_init() during startup (LVGL task not running yet, safe to wait)
+    lvgl_lock_init();
     nav_goto(SCREEN_SPLASH, NULL);
     lvgl_unlock();
 
+    // =========================================================================
+    // Create dedicated LVGL task on Core 1
+    // This is the RECOMMENDED architecture from lv_port_esp32
+    // BLE runs on Core 0, LVGL on Core 1 - no resource conflicts
+    // =========================================================================
+    BaseType_t task_ret = xTaskCreatePinnedToCore(
+        lvgl_task,              // Task function
+        "lvgl",                 // Task name
+        LVGL_TASK_STACK_SIZE,   // Stack size (8KB)
+        NULL,                   // Parameters
+        LVGL_TASK_PRIORITY,     // Priority (5)
+        &s_lvgl_task_handle,    // Task handle
+        LVGL_TASK_CORE          // Core 1
+    );
+
+    if (task_ret != pdPASS) {
+        ESP_LOGE(TAG, "Failed to create LVGL task");
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "LVGL task created on Core %d", LVGL_TASK_CORE);
     ESP_LOGI(TAG, "Display initialized: %dx%d", LCD_WIDTH, LCD_HEIGHT);
     return ESP_OK;
 }
@@ -337,7 +440,10 @@ esp_err_t display_init(void)
 void display_show_splash(void)
 {
     ESP_LOGI(TAG, "Showing splash screen");
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for splash screen");
+        return;
+    }
     nav_goto(SCREEN_SPLASH, NULL);
     lvgl_unlock();
 }
@@ -345,7 +451,10 @@ void display_show_splash(void)
 void display_show_collection(void)
 {
     ESP_LOGI(TAG, "Showing collection screen");
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for collection screen");
+        return;
+    }
     nav_goto(SCREEN_LIST, NULL);
     lvgl_unlock();
 }
@@ -353,7 +462,10 @@ void display_show_collection(void)
 void display_show_creature_detail(const uint8_t hash[8])
 {
     ESP_LOGI(TAG, "Showing creature detail");
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for creature detail");
+        return;
+    }
     // Pass hash as data pointer (in real implementation, would copy to persistent storage)
     nav_goto(SCREEN_DETAIL, (void *)hash);
     lvgl_unlock();
@@ -362,7 +474,10 @@ void display_show_creature_detail(const uint8_t hash[8])
 void display_show_catch_animation(const char *name, uint8_t rarity)
 {
     ESP_LOGI(TAG, "Showing catch animation for: %s (rarity %d)", name, rarity);
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for catch animation");
+        return;
+    }
     nav_show_catch_overlay(name, rarity);
     lvgl_unlock();
 }
@@ -370,24 +485,59 @@ void display_show_catch_animation(const char *name, uint8_t rarity)
 void display_show_stats(void)
 {
     ESP_LOGI(TAG, "Showing stats screen");
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for stats screen");
+        return;
+    }
     nav_goto(SCREEN_STATS, NULL);
+    lvgl_unlock();
+}
+
+void display_show_sf_main(void)
+{
+    ESP_LOGI(TAG, "Showing Signal Farmer main screen");
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for SF main screen");
+        return;
+    }
+    nav_goto(SCREEN_SF_MAIN, NULL);
     lvgl_unlock();
 }
 
 void display_update(void)
 {
-    /* Call LVGL timer handler - this must be called periodically */
-    lvgl_lock();
-    lv_timer_handler();
-    lvgl_unlock();
+    /*
+     * NO-OP: The dedicated LVGL task now handles lv_timer_handler()
+     *
+     * This function is kept for API compatibility but does nothing.
+     * The LVGL task runs on Core 1 and calls lv_timer_handler() in a loop.
+     * This architecture prevents SPI/BLE DMA conflicts.
+     *
+     * See: https://github.com/lvgl/lv_port_esp32/blob/master/main/main.c
+     */
 }
 
 void display_check_catch_queue(void)
 {
-    /* Check catch queue with proper locking */
-    lvgl_lock();
+    /* Check catch queue with proper locking.
+     * Skip if lock not available - will be called again next loop iteration.
+     * This prevents blocking main loop and starving IDLE0 watchdog. */
+    if (!lvgl_lock()) {
+        return;  // LVGL task busy, try again later
+    }
     nav_check_catch_queue();
+    lvgl_unlock();
+}
+
+void display_sf_update(void)
+{
+    /* Update Signal Farmer UI with proper locking.
+     * Skip if lock not available - will be called again next dirty check.
+     * This prevents blocking main loop and starving IDLE0 watchdog. */
+    if (!lvgl_lock()) {
+        return;  // LVGL task busy, try again later
+    }
+    sf_ui_update();
     lvgl_unlock();
 }
 
@@ -404,7 +554,10 @@ uint16_t display_get_height(void)
 esp_err_t display_screenshot(void)
 {
     /* Take screenshot with proper LVGL locking */
-    lvgl_lock();
+    if (!lvgl_lock()) {
+        ESP_LOGW(TAG, "Could not acquire LVGL lock for screenshot");
+        return ESP_ERR_TIMEOUT;
+    }
     esp_err_t ret = screenshot_capture_hex();
     lvgl_unlock();
     return ret;
