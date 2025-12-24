@@ -67,8 +67,13 @@ static void update_catch_overlay_content(void)
     uint8_t total_count = catch_queue_count();
     uint8_t current_position = 1; // We're showing the first item (head of queue)
 
-    // Find the card container (first child of overlay)
-    lv_obj_t *card = lv_obj_get_child(s_catch_overlay, 0);
+    // Find the main card container (last child of overlay - shadows are created first)
+    uint32_t child_count = lv_obj_get_child_count(s_catch_overlay);
+    if (child_count == 0) {
+        ESP_LOGE(TAG, "No children in overlay");
+        return;
+    }
+    lv_obj_t *card = lv_obj_get_child(s_catch_overlay, child_count - 1);
     if (!card) {
         ESP_LOGE(TAG, "Card not found in overlay");
         return;
