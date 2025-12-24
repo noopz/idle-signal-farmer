@@ -118,48 +118,45 @@ static void update_catch_overlay_content(void)
         lv_obj_set_style_text_color(rarity_label, lv_color_hex(get_rarity_color_hex(record.rarity)), 0);
     }
 
-    // Update buttons (children 4 and 5, or just 4 if last card)
-    // Delete existing buttons first
-    lv_obj_t *btn1 = lv_obj_get_child(card, 4);
-    lv_obj_t *btn2 = lv_obj_get_child(card, 5);
-    if (btn1) lv_obj_delete(btn1);
-    if (btn2) lv_obj_delete(btn2);
+    // Update buttons - delete any existing buttons (children 4+)
+    while (lv_obj_get_child_count(card) > 4) {
+        lv_obj_t *child = lv_obj_get_child(card, 4);
+        if (child) lv_obj_delete(child);
+    }
 
     if (total_count == 1) {
-        // Last card - show DONE button
+        // Last card - show single DONE button
         lv_obj_t *done_btn = lv_button_create(card);
-        lv_obj_set_size(done_btn, 180, 40);
-        lv_obj_align(done_btn, LV_ALIGN_BOTTOM_MID, 0, -15);
+        lv_obj_set_size(done_btn, 160, 36);
+        lv_obj_align(done_btn, LV_ALIGN_BOTTOM_MID, 0, -8);
         lv_obj_set_style_bg_color(done_btn, lv_color_hex(0x4CAF50), 0);
         lv_obj_add_event_cb(done_btn, catch_done_button_event_cb, LV_EVENT_CLICKED, NULL);
 
         lv_obj_t *done_label = lv_label_create(done_btn);
-        lv_label_set_text(done_label, "DONE " LV_SYMBOL_OK);
+        lv_label_set_text(done_label, LV_SYMBOL_OK " DONE");
         lv_obj_set_style_text_font(done_label, &lv_font_montserrat_14, 0);
         lv_obj_center(done_label);
     } else {
-        // Not last card - show NEXT and SKIP ALL buttons
+        // Multiple cards - show NEXT button and Skip All link below
         lv_obj_t *next_btn = lv_button_create(card);
-        lv_obj_set_size(next_btn, 100, 40);
-        lv_obj_align(next_btn, LV_ALIGN_BOTTOM_LEFT, 10, -15);
+        lv_obj_set_size(next_btn, 160, 36);
+        lv_obj_align(next_btn, LV_ALIGN_BOTTOM_MID, 0, -30);
         lv_obj_set_style_bg_color(next_btn, lv_color_hex(0x2196F3), 0);
         lv_obj_add_event_cb(next_btn, catch_next_button_event_cb, LV_EVENT_CLICKED, NULL);
 
         lv_obj_t *next_label = lv_label_create(next_btn);
-        lv_label_set_text(next_label, "NEXT " LV_SYMBOL_RIGHT);
+        lv_label_set_text(next_label, LV_SYMBOL_OK " NEXT");
         lv_obj_set_style_text_font(next_label, &lv_font_montserrat_14, 0);
         lv_obj_center(next_label);
 
-        lv_obj_t *skip_btn = lv_button_create(card);
-        lv_obj_set_size(skip_btn, 100, 40);
-        lv_obj_align(skip_btn, LV_ALIGN_BOTTOM_RIGHT, -10, -15);
-        lv_obj_set_style_bg_color(skip_btn, lv_color_hex(0xFF5722), 0);
-        lv_obj_add_event_cb(skip_btn, catch_skip_all_button_event_cb, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t *skip_label = lv_label_create(skip_btn);
-        lv_label_set_text(skip_label, "SKIP ALL");
+        // Skip All as a text link below the button
+        lv_obj_t *skip_label = lv_label_create(card);
+        lv_label_set_text(skip_label, "Skip All " LV_SYMBOL_CLOSE);
+        lv_obj_set_style_text_color(skip_label, lv_color_hex(0x999999), 0);
         lv_obj_set_style_text_font(skip_label, &lv_font_montserrat_14, 0);
-        lv_obj_center(skip_label);
+        lv_obj_align(skip_label, LV_ALIGN_BOTTOM_MID, 0, -6);
+        lv_obj_add_flag(skip_label, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(skip_label, catch_skip_all_button_event_cb, LV_EVENT_CLICKED, NULL);
     }
 
     // Play catch sound for this creature's rarity
