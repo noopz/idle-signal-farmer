@@ -6,6 +6,7 @@
 
 #include "fingerprint.h"
 #include "creature_storage.h"
+#include "ble_log.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -260,9 +261,44 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         parse_adv_data(scan->scan_rsp_data, scan->scan_rsp_len, &features);
     }
 
+    // Filter out Apple continuity beacons that are pure noise
+    // Keep: 0x07 (AirPods), 0x10 (Nearby Info with auth tag), named devices
+    if (features.manufacturer_id == 0x004C && features.manufacturer_data_len >= 1) {
+        uint8_t msg_type = features.manufacturer_data[0];
+
+        // Allow through:
+        // - Type 0x07 (AirPods/Beats in pairing mode)
+        // - Type 0x10 (Nearby Info) with 8+ bytes (has auth tag for stable fingerprint)
+        // - Any device with a name
+        bool is_airpods = (msg_type == 0x07);
+        bool nearby_with_auth = (msg_type == 0x10 && features.manufacturer_data_len >= 8);
+        bool has_name = (features.device_name[0] != '\0');
+
+        if (!is_airpods && !nearby_with_auth && !has_name) {
+            // Filter: FindMy, Handoff, short Nearby Info, other beacons without names
+            return false;
+        }
+    }
+
     // Compute fingerprint hash
     uint8_t hash[8];
     fingerprint_compute_hash(&features, hash);
+
+    // Log event to file for field data collection
+    ble_log_event(
+        scan->addr,
+        scan->addr_type,
+        scan->event_type,
+        scan->rssi,
+        features.manufacturer_id,
+        features.device_name,
+        hash,
+        features.appearance,
+        features.service_uuids_16,
+        features.service_uuids_16_count,
+        features.manufacturer_data,
+        features.manufacturer_data_len
+    );
 
     // Quick check: skip if we've seen this hash recently (reduces CPU load)
     if (is_recently_seen(hash)) {
@@ -295,6 +331,22 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
                  features.device_name[0] ? features.device_name : "(none)",
                  features.manufacturer_id,
                  confidence);
+        // Debug: log what went into the hash
+        ESP_LOGI(TAG, "  OUI: %02X:%02X:%02X, MfrData[%d], UUIDs16: %d, UUIDs128: %d, App: 0x%04X",
+                 features.oui[0], features.oui[1], features.oui[2],
+                 features.manufacturer_data_len,
+                 features.service_uuids_16_count,
+                 features.service_uuids_128_count,
+                 features.appearance);
+        // Hex dump of manufacturer data for analysis
+        if (features.manufacturer_data_len > 0) {
+            char hex[65];  // 32 bytes * 2 + 1
+            int len = (features.manufacturer_data_len > 32) ? 32 : features.manufacturer_data_len;
+            for (int i = 0; i < len; i++) {
+                sprintf(&hex[i*2], "%02X", features.manufacturer_data[i]);
+            }
+            ESP_LOGI(TAG, "  MfrHex: %s", hex);
+        }
 
         // Store the new creature
         creature_storage_add(&s_last_fingerprint);
@@ -308,6 +360,90 @@ const device_fingerprint_t* fingerprint_get_last(void)
     return &s_last_fingerprint;
 }
 
+/**
+ * Extract stable fingerprint bytes from Apple Continuity Protocol messages.
+ * See: https://github.com/furiousMAC/continuity
+ *
+ * Returns number of bytes written to output buffer.
+ */
+static size_t extract_apple_stable_bytes(const uint8_t *mfr_data, uint8_t mfr_len, uint8_t *out)
+{
+    size_t pos = 0;
+
+    if (mfr_len < 2) {
+        return 0;
+    }
+
+    uint8_t msg_type = mfr_data[0];
+    // msg_len at mfr_data[1] not used but documented for reference
+
+    // Always include message type
+    out[pos++] = msg_type;
+
+    switch (msg_type) {
+        case 0x07:  // Proximity Pairing (AirPods, Beats, etc.)
+            // Structure: type(1) + len(1) + prefix(1) + model(2) + status(1) +
+            //            batteries(5) + lid_counter(1) + color(1) + suffix(1) + encrypted(16)
+            // Stable: model (bytes 3-4), color (byte 13), encrypted (bytes 15+)
+            if (mfr_len >= 5) {
+                // Device model (2 bytes) - identifies AirPods Pro vs AirPods 3 etc.
+                out[pos++] = mfr_data[3];
+                out[pos++] = mfr_data[4];
+            }
+            if (mfr_len >= 14) {
+                // Device color (1 byte) - differs between devices!
+                out[pos++] = mfr_data[13];
+            }
+            if (mfr_len >= 16) {
+                // Encrypted payload (up to 16 bytes) - device-specific identifier
+                size_t enc_start = 15;
+                size_t enc_len = (mfr_len > enc_start + 16) ? 16 : (mfr_len - enc_start);
+                memcpy(&out[pos], &mfr_data[enc_start], enc_len);
+                pos += enc_len;
+            }
+            break;
+
+        case 0x10:  // Nearby Info
+            // Structure: type(1) + len(1) + status_action(1) + data_flags(1) +
+            //            ios_version(1) + auth_tag(3)
+            // Stable: data_flags, ios_version, auth_tag (last 3 bytes)
+            if (mfr_len >= 4) {
+                out[pos++] = mfr_data[3];  // data_flags
+            }
+            if (mfr_len >= 5) {
+                out[pos++] = mfr_data[4];  // iOS version
+            }
+            if (mfr_len >= 8) {
+                // Authentication tag (3 bytes) - persists across MAC changes!
+                out[pos++] = mfr_data[5];
+                out[pos++] = mfr_data[6];
+                out[pos++] = mfr_data[7];
+            }
+            break;
+
+        case 0x12:  // FindMy / Offline Finding
+            // Include the full payload - each FindMy accessory has unique data
+            if (mfr_len > 2) {
+                size_t copy_len = (mfr_len - 2 > 20) ? 20 : (mfr_len - 2);
+                memcpy(&out[pos], &mfr_data[2], copy_len);
+                pos += copy_len;
+            }
+            break;
+
+        default:
+            // For other Apple message types, include first 8 bytes of payload
+            // (skip volatile status bytes by using less data)
+            if (mfr_len > 2) {
+                size_t copy_len = (mfr_len - 2 > 8) ? 8 : (mfr_len - 2);
+                memcpy(&out[pos], &mfr_data[2], copy_len);
+                pos += copy_len;
+            }
+            break;
+    }
+
+    return pos;
+}
+
 void fingerprint_compute_hash(const fingerprint_features_t *features, uint8_t hash_out[8])
 {
     // Create a buffer of stable identifying features
@@ -318,25 +454,30 @@ void fingerprint_compute_hash(const fingerprint_features_t *features, uint8_t ha
     buffer[pos++] = features->manufacturer_id & 0xFF;
     buffer[pos++] = (features->manufacturer_id >> 8) & 0xFF;
 
-    // Handle Apple devices specially - they use rotating addresses and
-    // include volatile status bytes in manufacturer data
-    if (features->manufacturer_id == 0x004C && features->manufacturer_data_len >= 1) {
-        // For Apple: only use device type byte (byte 0) for fingerprinting
-        // This identifies AirPods, AirPods Pro, FindMy, etc. without volatile data
-        uint8_t apple_type = features->manufacturer_data[0];
-        buffer[pos++] = apple_type;
+    // Handle Apple devices specially - extract stable bytes from Continuity Protocol
+    if (features->manufacturer_id == 0x004C && features->manufacturer_data_len >= 2) {
+        // Extract stable bytes from Apple Continuity messages
+        // This includes model, color, encrypted payload, auth tags - but not volatile data
+        size_t apple_len = extract_apple_stable_bytes(
+            features->manufacturer_data,
+            features->manufacturer_data_len,
+            &buffer[pos]
+        );
+        pos += apple_len;
 
         // For Apple devices, OUI changes with address rotation - skip it
-        // The device type + manufacturer ID is enough to identify the device category
     } else {
-        // For non-Apple devices: include OUI and full manufacturer data
+        // For non-Apple devices: use only the most stable identifiers
+        // Problem: Devices like Samsung TVs advertise with multiple different payloads
+        // (with/without name, varying manufacturer data content).
+        // Solution: Use only OUI + manufacturer ID - ignore volatile payload data.
+
+        // OUI (first 3 bytes of MAC) - stable per physical device
         memcpy(&buffer[pos], features->oui, 3);
         pos += 3;
 
-        if (features->manufacturer_data_len > 0) {
-            memcpy(&buffer[pos], features->manufacturer_data, features->manufacturer_data_len);
-            pos += features->manufacturer_data_len;
-        }
+        // Manufacturer data is too volatile - skip it entirely
+        // The OUI + manufacturer ID is enough to uniquely identify a device
     }
 
     // Include service UUIDs
@@ -397,17 +538,55 @@ const char* fingerprint_get_device_type(const device_fingerprint_t *fp)
     // Infer from manufacturer
     switch (fp->features.manufacturer_id) {
         case 0x004C:  // Apple
-            // Check for specific Apple device types from manufacturer data
+            // Check Apple Continuity message type
             if (fp->features.manufacturer_data_len >= 2) {
-                uint8_t type = fp->features.manufacturer_data[0];
-                switch (type) {
+                uint8_t msg_type = fp->features.manufacturer_data[0];
+                switch (msg_type) {
                     case 0x02: return "iBeacon";
                     case 0x05: return "AirDrop";
-                    case 0x07: return "AirPods";
+                    case 0x07:  // Proximity Pairing - check device model
+                        if (fp->features.manufacturer_data_len >= 5) {
+                            // Device model is at bytes 3-4 (after type, len, prefix)
+                            uint16_t model = (fp->features.manufacturer_data[3] << 8) |
+                                              fp->features.manufacturer_data[4];
+                            // Known models from furiousMAC/continuity
+                            switch (model) {
+                                case 0x0220: return "AirPods";
+                                case 0x0F20: return "AirPods 2";
+                                case 0x1320: return "AirPods 3";
+                                case 0x0E20: return "AirPods Pro";
+                                case 0x1420: return "AirPods Pro 2";
+                                case 0x0A20: return "AirPods Max";
+                                case 0x0520: return "Beats Solo3";
+                                case 0x0620: return "Beats X";
+                                case 0x0920: return "Beats Studio3";
+                                case 0x1020: return "Beats Solo Pro";
+                                case 0x0320: return "Powerbeats3";
+                                case 0x0B20: return "Powerbeats Pro";
+                                default: return "Apple Audio";
+                            }
+                        }
+                        return "Apple Audio";
                     case 0x09: return "AirPlay";
-                    case 0x10: return "AirPods Pro";
+                    case 0x10:  // Nearby Info - iOS/macOS device
+                        // Add auth tag suffix for unique identification
+                        if (fp->features.manufacturer_data_len >= 8) {
+                            static char nearby_buf[16];
+                            snprintf(nearby_buf, sizeof(nearby_buf), "Nearby-%02X%02X",
+                                     fp->features.manufacturer_data[5],
+                                     fp->features.manufacturer_data[6]);
+                            return nearby_buf;
+                        }
+                        return "Nearby";
                     case 0x12: return "FindMy";
                     case 0x0C: return "Handoff";
+                    case 0x0F: return "Nearby Action";
+                    case 0x06: return "HomeKit";
+                    case 0x08: return "Siri";
+                    case 0x0B: return "Magic Switch";
+                    case 0x0D: return "Hotspot";
+                    case 0x0E: return "WiFi Settings";
+                    case 0x01: return "Apple Nearby";  // Also common
                 }
             }
             return "Apple Device";

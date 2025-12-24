@@ -5,8 +5,10 @@ idf_component_register(
         ble_scanner
         fingerprint
         creature_storage
+        catch_queue
         display
         audio
         sdcard
+        ble_log
         lvgl__lvgl
 )

@@ -58,11 +58,11 @@ esp_err_t catch_queue_push(const device_fingerprint_t *fp)
         return ESP_ERR_TIMEOUT;
     }
 
-    // Check if queue is full
+    // If queue is full, drop oldest to make room (prevents UI lockup)
     if (s_queue.count >= CATCH_QUEUE_SIZE) {
-        xSemaphoreGive(s_mutex);
-        ESP_LOGW(TAG, "Catch queue is full, cannot add new entry");
-        return ESP_ERR_NO_MEM;
+        ESP_LOGW(TAG, "Catch queue full, dropping oldest entry");
+        s_queue.head = (s_queue.head + 1) % CATCH_QUEUE_SIZE;
+        s_queue.count--;
     }
 
     // Add to queue at tail position

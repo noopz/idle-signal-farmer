@@ -22,6 +22,7 @@
 #include "display.h"
 #include "audio.h"
 #include "sdcard.h"
+#include "ble_log.h"
 
 static const char *TAG = "ble_pokemon";
 
@@ -59,11 +60,28 @@ static void check_serial_commands(void)
                     printf("Orphaned SCAN_RSP:    %lu\n", (unsigned long)stats.orphaned_scan_responses);
                     printf("Mutex failures:       %lu\n", (unsigned long)stats.mutex_failures);
                     printf("Scan duration:        %lu sec\n\n", (unsigned long)stats.scan_duration_sec);
+                } else if (strcmp(s_cmd_buf, "log") == 0 || strcmp(s_cmd_buf, "dump") == 0) {
+                    ble_log_dump();
+                } else if (strcmp(s_cmd_buf, "logclear") == 0) {
+                    printf("Clearing BLE log...\n");
+                    ble_log_clear();
+                    printf("Done!\n");
+                } else if (strcmp(s_cmd_buf, "logstats") == 0) {
+                    size_t log_size;
+                    uint32_t log_entries;
+                    ble_log_stats(&log_size, &log_entries);
+                    printf("\n=== BLE Log Stats ===\n");
+                    printf("File size:  %u bytes\n", (unsigned)log_size);
+                    printf("Entries:    %lu\n", (unsigned long)log_entries);
+                    printf("Enabled:    %s\n\n", ble_log_is_enabled() ? "yes" : "no");
                 } else if (strcmp(s_cmd_buf, "help") == 0) {
                     printf("\nCommands:\n");
                     printf("  ss, screenshot - Capture screenshot\n");
                     printf("  clear, reset   - Clear all creatures\n");
                     printf("  stats          - Show BLE scan statistics\n");
+                    printf("  log, dump      - Dump BLE scan log to console\n");
+                    printf("  logclear       - Clear BLE scan log\n");
+                    printf("  logstats       - Show BLE log file stats\n");
                     printf("  help           - Show this help\n\n");
                 }
 
@@ -99,6 +117,15 @@ void app_main(void)
                  storage_get_type() == STORAGE_SDCARD ? "SD card" : "internal flash (SPIFFS)");
     }
 
+    // Initialize BLE logging (for field data collection)
+    ESP_LOGI(TAG, "Initializing BLE logging...");
+    ret = ble_log_init();
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "BLE logging enabled");
+    } else {
+        ESP_LOGW(TAG, "BLE logging disabled (no storage)");
+    }
+
     // Initialize subsystems (AUDIO DISABLED - causes crash, needs investigation)
 
     // DISABLED - crashes device: ESP_LOGI(TAG, "Initializing audio...");
@@ -109,6 +136,10 @@ void app_main(void)
 
     ESP_LOGI(TAG, "Initializing creature storage...");
     creature_storage_init();
+
+    // DEBUG: Clear creatures on startup for easier testing
+    ESP_LOGW(TAG, "DEBUG: Clearing creatures on startup");
+    creature_storage_clear();
 
     ESP_LOGI(TAG, "Initializing catch queue...");
     catch_queue_init();
