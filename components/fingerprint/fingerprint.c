@@ -89,6 +89,49 @@ static const manufacturer_entry_t MANUFACTURERS[] = {
     { 0, NULL }
 };
 
+/**
+ * Check if an Apple device should be filtered (beacons, AirPods, etc.)
+ * These devices advertise as connectable but we don't want to collect them.
+ *
+ * Returns true if device should be SKIPPED (not collected)
+ */
+static bool should_filter_apple_device(const fingerprint_features_t *features)
+{
+    if (features->manufacturer_id != 0x004C) {
+        return false;  // Not Apple
+    }
+
+    // If device has a user-visible name, it's probably a real device the user owns
+    // (e.g., "John's MacBook Pro", "Living Room Apple TV")
+    if (features->device_name[0] != '\0') {
+        return false;  // Keep named devices
+    }
+
+    // Check Apple continuity protocol type byte
+    if (features->manufacturer_data_len >= 1) {
+        uint8_t type = features->manufacturer_data[0];
+        switch (type) {
+            case 0x02:  // iBeacon
+            case 0x05:  // AirDrop
+            case 0x07:  // AirPods (proximity pairing)
+            case 0x09:  // AirPlay Target
+            case 0x10:  // Proximity Pairing (AirPods Pro, etc.)
+            case 0x12:  // FindMy / Offline Finding
+            case 0x0C:  // Handoff
+            case 0x0F:  // Nearby Info
+            case 0x06:  // HomeKit
+            case 0x08:  // Hey Siri
+            case 0x0B:  // Magic Switch
+            case 0x0D:  // Instant Hotspot
+            case 0x0E:  // Wi-Fi Settings
+                ESP_LOGD(TAG, "Filtering Apple continuity beacon type 0x%02X", type);
+                return true;  // Filter these
+        }
+    }
+
+    return false;  // Keep other Apple devices
+}
+
 // Device type based on appearance
 typedef struct {
     uint16_t appearance;
@@ -258,6 +301,11 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
     // Parse scan response data if present
     if (scan->scan_rsp_len > 0) {
         parse_adv_data(scan->scan_rsp_data, scan->scan_rsp_len, &features);
+    }
+
+    // Filter out Apple beacons and continuity devices (AirPods, FindMy, etc.)
+    if (should_filter_apple_device(&features)) {
+        return false;
     }
 
     // Compute fingerprint hash
