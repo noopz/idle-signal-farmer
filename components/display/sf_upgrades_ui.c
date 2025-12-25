@@ -231,8 +231,22 @@ static void deferred_refresh_timer_cb(lv_timer_t *timer)
         s_deferred_refresh_timer = NULL;
     }
 
-    // Now populate the list
+    // Now populate the list and update resources
     if (s_upgrade_list != NULL) {
+        // Update header resources from current state
+        const sf_game_state_t *state = sf_state_get();
+        if (state != NULL && s_header_cycles_label != NULL) {
+            char buf[32];
+            format_number(buf, sizeof(buf), state->resources.cycles);
+            char text[48];
+            snprintf(text, sizeof(text), LV_SYMBOL_REFRESH "%s", buf);
+            lv_label_set_text(s_header_cycles_label, text);
+
+            format_number(buf, sizeof(buf), state->resources.ghosts);
+            snprintf(text, sizeof(text), LV_SYMBOL_WIFI "%s", buf);
+            lv_label_set_text(s_header_ghosts_label, text);
+        }
+
         refresh_upgrade_list();
         refresh_stats_footer();
     }

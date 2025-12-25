@@ -43,7 +43,7 @@ static SemaphoreHandle_t s_lvgl_mux = NULL;
 static TaskHandle_t s_lvgl_task_handle = NULL;
 
 /* LVGL display buffers - allocated in PSRAM */
-#define LVGL_BUFFER_HEIGHT 40  /* Number of lines to buffer */
+#define LVGL_BUFFER_HEIGHT 20  /* Lines to buffer - reduced from 40 for DMA memory constraints */
 static lv_color_t *s_draw_buf1 = NULL;
 static lv_color_t *s_draw_buf2 = NULL;
 
@@ -168,21 +168,19 @@ static bool lcd_trans_done_cb(esp_lcd_panel_io_handle_t panel_io,
 
 /**
  * LVGL flush callback - sends buffer to ST7789
- * This just queues the DMA transaction and returns immediately.
- * The ISR callback will notify LVGL when DMA completes.
+ * Queues the DMA transaction and returns - ISR callback notifies completion.
  */
 static void lvgl_flush_cb(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
 {
-    (void)display;  // We use static s_lv_display in ISR instead
+    (void)display;
 
-    // Queue the DMA transaction and return immediately
-    // ISR will call lv_display_flush_ready() when complete
+    // Queue the DMA transaction
     esp_err_t ret = esp_lcd_panel_draw_bitmap(s_panel_handle, area->x1, area->y1,
                                                area->x2 + 1, area->y2 + 1, px_map);
 
-    // CRITICAL: If SPI fails, we MUST still call flush_ready or LVGL hangs forever
+    // If SPI fails, we MUST still call flush_ready or LVGL hangs forever
     if (ret != ESP_OK) {
-        ESP_LOGW("display", "SPI flush failed, forcing flush_ready to prevent hang");
+        ESP_LOGW(TAG, "SPI flush failed ret=%d", ret);
         lv_display_flush_ready(s_lv_display);
     }
 }
@@ -235,7 +233,7 @@ esp_err_t display_init(void)
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
         .spi_mode = 0,
-        .trans_queue_depth = 20,  // Increased from 10 to reduce queue full errors
+        .trans_queue_depth = 10,  // Default queue depth
         .on_color_trans_done = lcd_trans_done_cb,  // Called when DMA completes
         .user_ctx = NULL,  // Will use static s_lv_display
     };
@@ -346,17 +344,21 @@ esp_err_t display_init(void)
     ESP_ERROR_CHECK(esp_timer_start_periodic(lvgl_tick_timer, LVGL_TICK_PERIOD_MS * 1000));
     ESP_LOGI(TAG, "LVGL tick timer started (%d ms period)", LVGL_TICK_PERIOD_MS);
 
-    // Allocate draw buffers in PSRAM (2 buffers for double buffering)
+    // Allocate draw buffers in INTERNAL DMA-capable RAM (not PSRAM!)
+    // CRITICAL: Using PSRAM requires SPI driver to allocate temporary internal buffers
+    // during each flush, which fails when BLE is active and internal RAM is fragmented.
+    // Using internal DMA memory directly avoids this allocation and fixes ESP_ERR_NO_MEM.
     size_t buf_size = LCD_WIDTH * LVGL_BUFFER_HEIGHT * sizeof(lv_color_t);
-    s_draw_buf1 = heap_caps_malloc(buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    s_draw_buf2 = heap_caps_malloc(buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_draw_buf1 = heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    s_draw_buf2 = heap_caps_malloc(buf_size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
 
     if (!s_draw_buf1 || !s_draw_buf2) {
-        ESP_LOGE(TAG, "Failed to allocate LVGL draw buffers");
+        ESP_LOGE(TAG, "Failed to allocate LVGL draw buffers in internal DMA memory");
+        ESP_LOGE(TAG, "Needed: %d bytes each, try reducing LVGL_BUFFER_HEIGHT", buf_size);
         return ESP_ERR_NO_MEM;
     }
 
-    ESP_LOGI(TAG, "LVGL draw buffers allocated: %d bytes each", buf_size);
+    ESP_LOGI(TAG, "LVGL draw buffers allocated in internal DMA RAM: %d bytes each", buf_size);
 
     // Create LVGL display
     s_lv_display = lv_display_create(LCD_WIDTH, LCD_HEIGHT);
@@ -365,7 +367,8 @@ esp_err_t display_init(void)
         return ESP_ERR_NO_MEM;
     }
 
-    // Set display buffers
+    // Set display buffers - using PARTIAL mode with double buffering
+    // Full-frame DIRECT mode causes ESP_ERR_NO_MEM (DMA can't handle 153KB transfers)
     lv_display_set_buffers(s_lv_display, s_draw_buf1, s_draw_buf2, buf_size, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
     // Set flush callback

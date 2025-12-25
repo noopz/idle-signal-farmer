@@ -393,37 +393,43 @@ void sf_apply_reward(const sf_reward_t *reward) {
              reward->cycles, reward->ghosts, reward->exploits);
 }
 
-// Get cycles per second rate (for display)
+// Rolling window CPS tracking (30 second window)
+#define CPS_WINDOW_MS 30000
+#define CPS_BUCKETS 30  // 1 second per bucket
+static uint32_t s_cycle_buckets[CPS_BUCKETS] = {0};
+static uint8_t s_current_bucket = 0;
+static uint32_t s_bucket_start_time = 0;
+
+// Get cycles per second rate (for display) - 30 second rolling average
 float sf_get_cycles_per_second(void) {
-    uint32_t now = esp_log_timestamp();  // Use ESP log timestamp for milliseconds
+    uint32_t now = esp_log_timestamp();
 
     // Initialize on first call
-    if (s_last_calc_time == 0) {
-        s_last_calc_time = now;
+    if (s_bucket_start_time == 0) {
+        s_bucket_start_time = now;
         return 0.0f;
     }
 
-    // Calculate time elapsed
-    uint32_t elapsed_ms = now - s_last_calc_time;
-
-    // Reset if more than 10 seconds have passed (stale data)
-    if (elapsed_ms > 10000) {
-        s_recent_cycles = 0;
-        s_last_calc_time = now;
-        return 0.0f;
+    // Check if we need to advance to next bucket (every 1 second)
+    uint32_t elapsed_ms = now - s_bucket_start_time;
+    while (elapsed_ms >= 1000) {
+        // Move to next bucket
+        s_current_bucket = (s_current_bucket + 1) % CPS_BUCKETS;
+        s_cycle_buckets[s_current_bucket] = 0;  // Clear the new bucket
+        s_bucket_start_time += 1000;
+        elapsed_ms = now - s_bucket_start_time;
     }
 
-    // Need at least 1 second of data
-    if (elapsed_ms < 1000) {
-        return 0.0f;
-    }
-
-    // Calculate rate
-    float rate = (float)s_recent_cycles / (elapsed_ms / 1000.0f);
-
-    // Reset counters
+    // Add recent cycles to current bucket
+    s_cycle_buckets[s_current_bucket] += s_recent_cycles;
     s_recent_cycles = 0;
-    s_last_calc_time = now;
 
-    return rate;
+    // Sum all buckets for total over window
+    uint32_t total_cycles = 0;
+    for (int i = 0; i < CPS_BUCKETS; i++) {
+        total_cycles += s_cycle_buckets[i];
+    }
+
+    // Return average rate over the window
+    return (float)total_cycles / (float)CPS_BUCKETS;
 }

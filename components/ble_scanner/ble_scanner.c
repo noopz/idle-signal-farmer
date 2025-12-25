@@ -46,7 +46,7 @@ typedef struct {
     int64_t timestamp_us;
 } raw_scan_event_t;
 
-#define RING_BUFFER_SIZE 16  // Small buffer - main loop processes at 60fps
+#define RING_BUFFER_SIZE 32  // Increased from 16 - prevents data loss in crowded RF environments
 
 static raw_scan_event_t s_ring_buffer[RING_BUFFER_SIZE];
 static volatile uint32_t s_ring_head = 0;  // Write position (BLE callback)

@@ -15,6 +15,8 @@
 #include "hardware_config.h"
 #include "sf_state.h"
 #include "sf_tiers.h"
+#include "sf_rewards.h"
+#include "ble_scanner.h"
 #include "lvgl.h"
 #include "esp_log.h"
 #include <stdio.h>
@@ -66,9 +68,13 @@ static lv_obj_t *s_header_ghosts_label = NULL;
 static lv_obj_t *s_header_exploits_label = NULL;
 static lv_obj_t *s_location_label = NULL;
 static lv_obj_t *s_scan_status_label = NULL;
-static lv_obj_t *s_scan_progress_bar = NULL;
+static lv_obj_t *s_signal_count_label = NULL;  // Replaced progress bar
+static lv_obj_t *s_signal_activity_label = NULL;  // Animated activity dots
 static lv_obj_t *s_cps_label = NULL;
 static lv_obj_t *s_antenna_icon = NULL;
+
+// Animation state for activity indicator
+static uint8_t s_activity_frame = 0;
 static lv_obj_t *s_feed_list = NULL;
 static lv_obj_t *s_feed_container = NULL;
 
@@ -80,6 +86,7 @@ static uint64_t s_last_cycles = UINT64_MAX;
 static uint64_t s_last_ghosts = UINT64_MAX;
 static uint64_t s_last_exploits = UINT64_MAX;
 static uint8_t s_last_tier = UINT8_MAX;
+static float s_last_cps = -1.0f;  // Track CPS to avoid unnecessary updates
 
 // =============================================================================
 // FEED DATA STRUCTURE (separate from UI)
@@ -102,6 +109,11 @@ static uint8_t s_feed_count = 0;
 static int32_t s_feed_top_loaded = 0;
 static int32_t s_feed_bottom_loaded = -1;
 static bool s_feed_scroll_update_running = false;
+static bool s_feed_dirty = false;  // Set when feed data changes, cleared after UI update
+static uint32_t s_last_feed_update_ms = 0;  // Throttle feed updates
+
+#define FEED_UPDATE_THROTTLE_MS 2000  // Only update feed UI every 2 seconds max
+#define FEED_VISIBLE_ITEMS 6  // Only show 6 items to reduce redraw area
 
 // =============================================================================
 // HELPER FUNCTIONS
@@ -231,7 +243,8 @@ static void screen_delete_cb(lv_event_t *e)
     s_header_exploits_label = NULL;
     s_location_label = NULL;
     s_scan_status_label = NULL;
-    s_scan_progress_bar = NULL;
+    s_signal_count_label = NULL;
+    s_signal_activity_label = NULL;
     s_cps_label = NULL;
     s_antenna_icon = NULL;
     s_feed_list = NULL;
@@ -412,6 +425,7 @@ lv_obj_t *create_sf_main_screen(void *data)
     s_last_ghosts = UINT64_MAX;
     s_last_exploits = UINT64_MAX;
     s_last_tier = UINT8_MAX;
+    s_last_cps = -1.0f;
 
     // Create main screen
     lv_obj_t *screen = lv_obj_create(NULL);
@@ -434,25 +448,23 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_add_style(s_location_label, &s_style_sf_label_primary, 0);
     lv_obj_align(s_location_label, LV_ALIGN_LEFT_MID, 2, 0);
 
-    // Resource counters (right side)
-    // Cycles counter
-    s_header_cycles_label = lv_label_create(header);
-    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
-    lv_obj_add_style(s_header_cycles_label, &s_style_sf_label_secondary, 0);
-    lv_obj_align(s_header_cycles_label, LV_ALIGN_RIGHT_MID, -2, 0);
-
-    // Exploits counter
-    s_header_exploits_label = lv_label_create(header);
-    lv_label_set_text(s_header_exploits_label, LV_SYMBOL_WARNING " 0");
-    lv_obj_set_style_text_color(s_header_exploits_label, lv_color_hex(COLOR_EXPLOITS), 0);
-    lv_obj_set_style_text_font(s_header_exploits_label, &lv_font_montserrat_14, 0);
-    lv_obj_align_to(s_header_exploits_label, s_header_cycles_label, LV_ALIGN_OUT_LEFT_MID, -8, 0);
-
-    // Ghosts counter
+    // Resource counters (right side) - fixed positions to prevent overlap
+    // Ghosts (position X=120, middle of header)
     s_header_ghosts_label = lv_label_create(header);
-    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
-    lv_obj_add_style(s_header_ghosts_label, &s_style_sf_label_ghosts, 0);
-    lv_obj_align_to(s_header_ghosts_label, s_header_exploits_label, LV_ALIGN_OUT_LEFT_MID, -8, 0);
+    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI "0");
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_header_ghosts_label, 115, 5);
+
+    // Cycles counter (rightmost, position X=175)
+    s_header_cycles_label = lv_label_create(header);
+    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH "0");
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_header_cycles_label, 175, 5);
+
+    // Exploits counter - hidden in header
+    s_header_exploits_label = NULL;
 
     // =========================================================================
     // SCANNER AREA (90px)
@@ -481,16 +493,20 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_add_style(s_scan_status_label, &s_style_sf_label_primary, 0);
     lv_obj_align(s_scan_status_label, LV_ALIGN_TOP_LEFT, 60, 5);
 
-    // Progress bar
-    s_scan_progress_bar = lv_bar_create(scanner_area);
-    lv_obj_set_size(s_scan_progress_bar, 165, 8);
-    lv_obj_align(s_scan_progress_bar, LV_ALIGN_TOP_LEFT, 60, 25);
-    lv_obj_set_style_bg_color(s_scan_progress_bar, lv_color_hex(COLOR_UI_CHROME), 0);
-    lv_obj_set_style_bg_opa(s_scan_progress_bar, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(s_scan_progress_bar, lv_color_hex(COLOR_PRIMARY), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(s_scan_progress_bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_bar_set_range(s_scan_progress_bar, 0, 100);
-    lv_bar_set_value(s_scan_progress_bar, 0, LV_ANIM_OFF);
+    // Signal activity display (replaces unused progress bar)
+    // Shows total signals detected with animated activity indicator
+    s_signal_count_label = lv_label_create(scanner_area);
+    lv_label_set_text(s_signal_count_label, "0 signals");
+    lv_obj_set_style_text_color(s_signal_count_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_font(s_signal_count_label, &lv_font_montserrat_14, 0);
+    lv_obj_align(s_signal_count_label, LV_ALIGN_TOP_LEFT, 60, 22);
+
+    // Animated activity indicator (cycling bars)
+    s_signal_activity_label = lv_label_create(scanner_area);
+    lv_label_set_text(s_signal_activity_label, "[    ]");
+    lv_obj_set_style_text_color(s_signal_activity_label, lv_color_hex(COLOR_PRIMARY), 0);
+    lv_obj_set_style_text_font(s_signal_activity_label, &lv_font_montserrat_14, 0);
+    lv_obj_align(s_signal_activity_label, LV_ALIGN_TOP_RIGHT, -8, 22);
 
     // Cycles per second label
     s_cps_label = lv_label_create(scanner_area);
@@ -527,10 +543,14 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_set_flex_align(s_feed_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_clear_flag(s_feed_list, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Load initial visible items
+    // Load initial feed items (only visible count to minimize initial draw)
+    int max_items = (s_feed_count < FEED_VISIBLE_ITEMS) ? s_feed_count : FEED_VISIBLE_ITEMS;
+    for (int i = 0; i < max_items; i++) {
+        load_feed_item(s_feed_list, i);
+    }
+    // Update scroll state to match loaded items
     s_feed_top_loaded = 0;
-    s_feed_bottom_loaded = -1;
-    update_feed_scroll(s_feed_container);
+    s_feed_bottom_loaded = max_items - 1;
 
     // =========================================================================
     // NAVIGATION BAR (40px) - Bottom buttons
@@ -618,13 +638,90 @@ void sf_ui_update(void)
         lv_label_set_text(s_header_ghosts_label, ghosts_text);
     }
 
-    // Exploits - only update if changed
-    if (state->resources.exploits != s_last_exploits) {
+    // Exploits - only update if label exists and changed
+    if (s_header_exploits_label != NULL && state->resources.exploits != s_last_exploits) {
         s_last_exploits = state->resources.exploits;
         format_number(buf, sizeof(buf), state->resources.exploits);
         char exploits_text[48];
         snprintf(exploits_text, sizeof(exploits_text), LV_SYMBOL_WARNING " %s", buf);
         lv_label_set_text(s_header_exploits_label, exploits_text);
+    }
+
+    // Update CPS display - only if changed significantly (>0.1 difference)
+    float cps = sf_get_cycles_per_second();
+    if (s_cps_label != NULL && (s_last_cps < 0 || (cps - s_last_cps > 0.1f) || (s_last_cps - cps > 0.1f))) {
+        s_last_cps = cps;
+        sf_ui_set_cps(cps);
+    }
+
+    // Update signal activity display
+    if (s_signal_count_label != NULL) {
+        static uint32_t s_last_signal_count = 0;
+        ble_scan_stats_t stats;
+        ble_scanner_get_stats(&stats);
+
+        // Update signal count if changed
+        if (stats.total_advertisements != s_last_signal_count) {
+            s_last_signal_count = stats.total_advertisements;
+            char count_text[32];
+            if (stats.total_advertisements >= 1000000) {
+                snprintf(count_text, sizeof(count_text), "%.1fM signals", stats.total_advertisements / 1000000.0f);
+            } else if (stats.total_advertisements >= 1000) {
+                snprintf(count_text, sizeof(count_text), "%.1fK signals", stats.total_advertisements / 1000.0f);
+            } else {
+                snprintf(count_text, sizeof(count_text), "%lu signals", (unsigned long)stats.total_advertisements);
+            }
+            lv_label_set_text(s_signal_count_label, count_text);
+
+            // Animate activity indicator on new signals (scanning wave effect)
+            if (s_signal_activity_label != NULL) {
+                static const char *activity_frames[] = {
+                    "[>   ]",
+                    "[>>  ]",
+                    "[>>> ]",
+                    "[>>>>]",
+                    "[ >>>]",
+                    "[  >>]",
+                    "[   >]",
+                    "[    ]",
+                };
+                s_activity_frame = (s_activity_frame + 1) % 8;
+                lv_label_set_text(s_signal_activity_label, activity_frames[s_activity_frame]);
+            }
+        }
+    }
+
+    // Update feed if data changed (deferred from sf_ui_add_catch to avoid SPI conflicts)
+    // Also throttle to max once every 2 seconds to reduce SPI traffic during burst catches
+    uint32_t now_ms = esp_log_timestamp();
+    if (s_feed_dirty && s_feed_container != NULL && s_feed_list != NULL &&
+        (now_ms - s_last_feed_update_ms) >= FEED_UPDATE_THROTTLE_MS) {
+
+        s_feed_dirty = false;
+        s_last_feed_update_ms = now_ms;
+
+        // Disable invalidation during batch update to prevent multiple partial redraws
+        // This batches all changes into a single redraw, reducing SPI traffic
+        lv_obj_t *screen = lv_screen_active();
+        lv_display_t *disp = lv_obj_get_display(screen);
+        lv_display_enable_invalidation(disp, false);
+
+        // Clear all loaded items
+        lv_obj_clean(s_feed_list);
+
+        // Only load visible items (6) to minimize redraw area
+        int max_items = (s_feed_count < FEED_VISIBLE_ITEMS) ? s_feed_count : FEED_VISIBLE_ITEMS;
+        for (int i = 0; i < max_items; i++) {
+            load_feed_item(s_feed_list, i);
+        }
+        // Update scroll state to match loaded items
+        s_feed_top_loaded = 0;
+        s_feed_bottom_loaded = max_items - 1;
+
+        // Re-enable invalidation, scroll to top, and invalidate for single redraw
+        lv_display_enable_invalidation(disp, true);
+        lv_obj_scroll_to_y(s_feed_container, 0, LV_ANIM_OFF);
+        lv_obj_invalidate(s_feed_container);
     }
 
     // DISABLED: Scan animation causes constant redraws
@@ -665,19 +762,9 @@ void sf_ui_add_catch(const char *device_name, const sf_reward_t *reward)
     entry->timestamp = 0; // Could use real timestamp if needed
     entry->valid = true;
 
-    // If screen is active, update the virtual scroll
-    // This will reload visible items to show the new entry
-    if (s_feed_container != NULL && s_feed_list != NULL) {
-        // Clear all loaded items
-        lv_obj_clean(s_feed_list);
-
-        // Reset scroll state
-        s_feed_top_loaded = 0;
-        s_feed_bottom_loaded = -1;
-
-        // Reload visible items
-        update_feed_scroll(s_feed_container);
-    }
+    // Mark feed as dirty - UI update will happen in sf_ui_update()
+    // DO NOT trigger immediate LVGL operations here - causes SPI conflicts with BLE DMA
+    s_feed_dirty = true;
 }
 
 void sf_ui_set_scanning(bool scanning)

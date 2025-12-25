@@ -13,6 +13,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "nvs.h"
 #include "driver/uart.h"
 
 #include "ble_scanner.h"
@@ -141,6 +142,17 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing creature storage...");
     creature_storage_init();
 
+    // DEBUG: Clear Signal Farmer state before init
+    ESP_LOGW(TAG, "DEBUG: Clearing Signal Farmer NVS on startup");
+    {
+        nvs_handle_t nvs_handle;
+        if (nvs_open("signal_farm", NVS_READWRITE, &nvs_handle) == ESP_OK) {
+            nvs_erase_all(nvs_handle);
+            nvs_commit(nvs_handle);
+            nvs_close(nvs_handle);
+        }
+    }
+
     // Initialize Signal Farmer state
     ESP_LOGI(TAG, "Initializing Signal Farmer state...");
     ret = sf_state_init();
@@ -187,6 +199,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing BLE scanner...");
     ble_scanner_init();
 
+    // Update UI to show scanning is active
+    sf_ui_set_scanning(true);
+
     ESP_LOGI(TAG, "Ready! Scanning for BLE devices...");
 
     ESP_LOGI(TAG, "Serial commands: 'ss' for screenshot, 'help' for list");
@@ -205,12 +220,15 @@ void app_main(void)
         display_update();
         display_check_catch_queue();
 
-        // Throttled dirty check for Signal Farmer UI (every 500ms)
+        // Throttled Signal Farmer UI update (every 500ms)
+        // Always update when on SF_MAIN to keep CPS/resources fresh
         int64_t now = esp_timer_get_time();
         if (now - last_sf_check > 500000) {  // 500ms
-            if (sf_state_is_dirty() && nav_get_current_screen() == SCREEN_SF_MAIN) {
+            if (nav_get_current_screen() == SCREEN_SF_MAIN) {
                 display_sf_update();  // Uses proper LVGL locking
                 sf_state_clear_dirty();
+            } else if (sf_state_is_dirty()) {
+                sf_state_clear_dirty();  // Clear dirty flag even if not on screen
             }
             last_sf_check = now;
         }
@@ -220,6 +238,11 @@ void app_main(void)
         uint32_t processed = ble_scanner_process_pending(5);
 
         check_serial_commands();
+
+        // Perform deferred creature saves (happens outside BLE processing to avoid heap exhaustion)
+        if (creature_storage_needs_save()) {
+            creature_storage_do_deferred_save();
+        }
 
         // Auto-save Signal Farmer state every 60 seconds (non-blocking)
         autosave_count++;

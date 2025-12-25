@@ -125,3 +125,15 @@ esp_err_t creature_storage_load(void);
  * Erases in-memory data and deletes saved file
  */
 esp_err_t creature_storage_clear(void);
+
+/**
+ * Check if there are pending saves
+ * Used by main loop to defer saves away from BLE processing
+ */
+bool creature_storage_needs_save(void);
+
+/**
+ * Perform deferred save if needed
+ * Call from main loop when memory pressure is lower
+ */
+esp_err_t creature_storage_do_deferred_save(void);

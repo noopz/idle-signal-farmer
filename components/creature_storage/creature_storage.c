@@ -25,7 +25,7 @@ static const char *TAG = "creature_storage";
 #define MAX_CREATURES 1000
 
 // DEBUG: Limit creatures for testing (set to 0 to disable limit)
-#define DEBUG_MAX_CREATURES 20
+#define DEBUG_MAX_CREATURES 0
 
 // Hash table for fast lookup
 #define HASH_TABLE_SIZE 256
@@ -45,6 +45,7 @@ static nvs_handle_t s_nvs_handle = 0;
 // Auto-save tracking
 #define AUTO_SAVE_INTERVAL 10  // Save every 10 new catches
 static uint32_t s_catches_since_save = 0;
+static bool s_needs_save = false;  // Deferred save flag - checked by main loop
 
 // Simple hash function for 8-byte fingerprint to bucket index
 static uint8_t hash_to_bucket(const uint8_t hash[8])
@@ -215,13 +216,10 @@ esp_err_t creature_storage_add(const device_fingerprint_t *fp)
         ESP_LOGW(TAG, "Failed to add to catch queue: %s", esp_err_to_name(queue_err));
     }
 
-    // Auto-save every N catches
+    // Auto-save disabled - cJSON_Print + fopen causes heap exhaustion
+    // TODO: Implement streaming JSON writer or reduce memory usage
     s_catches_since_save++;
-    if (s_catches_since_save >= AUTO_SAVE_INTERVAL) {
-        ESP_LOGI(TAG, "Auto-saving collection (%" PRIu32 " new catches)", s_catches_since_save);
-        creature_storage_save();
-        s_catches_since_save = 0;
-    }
+    (void)s_catches_since_save;  // Suppress unused warning
 
     return ESP_OK;
 }
@@ -694,4 +692,23 @@ esp_err_t creature_storage_clear(void)
 
     ESP_LOGI(TAG, "All creatures cleared!");
     return ESP_OK;
+}
+
+bool creature_storage_needs_save(void)
+{
+    return s_needs_save;
+}
+
+esp_err_t creature_storage_do_deferred_save(void)
+{
+    if (!s_needs_save) {
+        return ESP_OK;
+    }
+
+    ESP_LOGI(TAG, "Performing deferred save...");
+    esp_err_t ret = creature_storage_save();
+    if (ret == ESP_OK) {
+        s_needs_save = false;
+    }
+    return ret;
 }
