@@ -20,12 +20,12 @@ typedef enum {
     RARITY_COUNT
 } sf_rarity_t;
 
-// Upgrade categories
+// Upgrade categories (simplified from 4 to 3 active categories)
 typedef enum {
-    UPGRADE_CAT_ANTENNA = 0,
-    UPGRADE_CAT_PROCESSING,
-    UPGRADE_CAT_STORAGE,
-    UPGRADE_CAT_PASSIVE,
+    UPGRADE_CAT_ANTENNA = 0,    // RSSI threshold (range)
+    UPGRADE_CAT_PROCESSOR,      // Signal capacity (throughput)
+    UPGRADE_CAT_DECODER,        // Rare find bonus, ghost drops
+    UPGRADE_CAT_UNUSED,         // Reserved for save compatibility
     UPGRADE_CAT_COUNT
 } sf_upgrade_category_t;
 
@@ -82,7 +82,8 @@ typedef struct {
 } sf_multipliers_t;
 
 // Discovery tracking
-#define SF_MAX_DISCOVERIES 512  // Track up to 512 unique device hashes
+// NOTE: Reduced from 512 to 128 to fit in NVS partition (24KB has ~4KB usable per blob)
+#define SF_MAX_DISCOVERIES 128  // Track up to 128 unique device hashes
 
 typedef struct {
     uint8_t hash[8];            // Device fingerprint hash

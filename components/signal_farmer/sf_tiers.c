@@ -1,5 +1,6 @@
 #include "sf_tiers.h"
 #include "sf_state.h"
+#include "sf_balance.h"
 #include "esp_log.h"
 #include <math.h>
 #include <inttypes.h>
@@ -9,350 +10,295 @@ static const char *TAG = "sf_tiers";
 // ============================================================================
 // TIER 1: THE SQUAT - Upgrade Definitions
 // ============================================================================
+// 3 categories with real mechanical effects:
+// - ANTENNA: RSSI threshold (detect weaker signals)
+// - PROCESSOR: Signal capacity (process more signals/sec)
+// - DECODER: Rare find bonus, ghost drop rate
+// ============================================================================
 
 static const sf_upgrade_def_t tier1_upgrades[] = {
-    // ANTENNAS (Category 0)
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = -8 dBm detection threshold
+    // =========================================================================
     {
         .name = "Coat Hanger Dipole",
-        .description = "+10% range",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 50,
+        .max_level = 3,
+        .base_cost_cycles = SF_ANTENNA_BASE_COST,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.10f,  // +10% per level
-        .prereq_slot = 0xFF,        // No prerequisite
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,  // 1 level = -8dBm
+        .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Pringles Cantenna",
-        .description = "+25% range",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 1,
-        .max_level = 5,
-        .base_cost_cycles = 200,
+        .max_level = 3,
+        .base_cost_cycles = SF_ANTENNA_BASE_COST * 4,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.25f,  // +25% per level
-        .prereq_slot = 0,           // Requires Coat Hanger
-        .prereq_level = 3
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 0,
+        .prereq_level = 2
     },
     {
         .name = "Rabbit Ears V2",
-        .description = "+50% range",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 1000,
+        .max_level = 2,
+        .base_cost_cycles = SF_ANTENNA_BASE_COST * 16,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.50f,  // +50% per level
-        .prereq_slot = 1,           // Requires Pringles
-        .prereq_level = 3
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 1,
+        .prereq_level = 2
     },
 
-    // PROCESSING (Category 1)
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5 signals/sec capacity
+    // =========================================================================
     {
         .name = "Burner Phone SoC",
-        .description = "+5% speed",
-        .category = UPGRADE_CAT_PROCESSING,
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 75,
+        .max_level = 3,
+        .base_cost_cycles = SF_PROCESSOR_BASE_COST,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.05f,  // +5% per level
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Raspberry Zero",
-        .description = "+15% speed",
-        .category = UPGRADE_CAT_PROCESSING,
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 1,
-        .max_level = 5,
-        .base_cost_cycles = 300,
+        .max_level = 3,
+        .base_cost_cycles = SF_PROCESSOR_BASE_COST * 4,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.15f,  // +15% per level
-        .prereq_slot = 0,           // Requires Burner Phone
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 0,
         .prereq_level = 2
     },
     {
         .name = "Jailbroken Tablet",
-        .description = "+30% speed",
-        .category = UPGRADE_CAT_PROCESSING,
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 1500,
+        .max_level = 2,
+        .base_cost_cycles = SF_PROCESSOR_BASE_COST * 16,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.30f,  // +30% per level
-        .prereq_slot = 1,           // Requires Pi Zero
-        .prereq_level = 3
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 1,
+        .prereq_level = 2
     },
 
-    // STORAGE (Category 2)
+    // =========================================================================
+    // DECODER (Category 2) - Each level = +10% rare find bonus
+    // =========================================================================
     {
-        .name = "SD Card Stack",
-        .description = "+100 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "Pattern Scanner",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 0,
         .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 40,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 100.0f,  // +100 capacity per level
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
-        .name = "Dead Phone Drives",
-        .description = "+500 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "Signal Decoder",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 0,
         .slot = 1,
-        .max_level = 5,
-        .base_cost_cycles = 150,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 500.0f,  // +500 capacity per level
-        .prereq_slot = 0,            // Requires SD Card Stack
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS * 3,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
         .prereq_level = 2
     },
     {
-        .name = "Taped USB Hub",
-        .description = "+2000 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "Ghost Finder",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 0,
         .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 800,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 2000.0f, // +2000 capacity per level
-        .prereq_slot = 1,            // Requires Dead Phone Drives
-        .prereq_level = 3
-    },
-
-    // PASSIVE (Category 3) - Ghost cost
-    {
-        .name = "Borrowed Power",
-        .description = "+10% offline gains",
-        .category = UPGRADE_CAT_PASSIVE,
-        .tier = 0,
-        .slot = 0,
-        .max_level = 3,
+        .max_level = 2,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = 5,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.10f,  // +10% per level
-        .prereq_slot = 0xFF,
-        .prereq_level = 0
-    },
-    {
-        .name = "Script Kiddie Toolkit",
-        .description = "Auto-scan common",
-        .category = UPGRADE_CAT_PASSIVE,
-        .tier = 0,
-        .slot = 1,
-        .max_level = 1,
-        .base_cost_cycles = 0,
-        .base_cost_ghosts = 10,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.0f,   // Boolean flag
-        .prereq_slot = 0,           // Requires Borrowed Power
-        .prereq_level = 1
+        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS * 9,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
     }
 };
 
 // ============================================================================
 // TIER 2: THE NODE - Upgrade Definitions
 // ============================================================================
+// Continues the 3-category structure with higher-tier equipment
+// ============================================================================
 
 static const sf_upgrade_def_t tier2_upgrades[] = {
-    // ANTENNAS (Category 0)
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = -8 dBm detection threshold
+    // =========================================================================
     {
         .name = "Yagi Array",
-        .description = "+75% range",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 2000,
+        .max_level = 3,
+        .base_cost_cycles = 500,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.75f,  // +75% per level
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Helical Coil",
-        .description = "+100% range",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 1,
-        .max_level = 5,
-        .base_cost_cycles = 5000,
+        .max_level = 3,
+        .base_cost_cycles = 2000,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.0f,   // +100% per level
-        .prereq_slot = 0,           // Requires Yagi Array
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 0,
         .prereq_level = 2
     },
     {
-        .name = "Coffee Can Waveguide",
-        .description = "+150% range",
+        .name = "Waveguide Array",
+        .description = "-8dBm threshold",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 15000,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.5f,   // +150% per level
-        .prereq_slot = 1,           // Requires Helical Coil
-        .prereq_level = 3
-    },
-
-    // PROCESSING (Category 1)
-    {
-        .name = "Pi Cluster",
-        .description = "+50% speed",
-        .category = UPGRADE_CAT_PROCESSING,
-        .tier = 1,
-        .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 3000,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.50f,  // +50% per level
-        .prereq_slot = 0xFF,
-        .prereq_level = 0
-    },
-    {
-        .name = "Mining Rig Repurpose",
-        .description = "+100% speed",
-        .category = UPGRADE_CAT_PROCESSING,
-        .tier = 1,
-        .slot = 1,
-        .max_level = 5,
+        .max_level = 2,
         .base_cost_cycles = 8000,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.0f,   // +100% per level
-        .prereq_slot = 0,           // Requires Pi Cluster
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 1,
         .prereq_level = 2
     },
-    {
-        .name = "Software Defined Radio",
-        .description = "+200% speed",
-        .category = UPGRADE_CAT_PROCESSING,
-        .tier = 1,
-        .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 25000,
-        .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 2.0f,   // +200% per level
-        .prereq_slot = 1,           // Requires Mining Rig
-        .prereq_level = 3
-    },
 
-    // STORAGE (Category 2)
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5 signals/sec capacity
+    // =========================================================================
     {
-        .name = "RAID Closet",
-        .description = "+5000 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "Pi Cluster",
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 0,
-        .max_level = 5,
-        .base_cost_cycles = 2500,
+        .max_level = 3,
+        .base_cost_cycles = 800,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 5000.0f, // +5000 capacity per level
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
-        .name = "Hot-Swap Bays",
-        .description = "+15000 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "Mining Rig",
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 1,
-        .max_level = 5,
-        .base_cost_cycles = 7500,
+        .max_level = 3,
+        .base_cost_cycles = 3200,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 15000.0f, // +15000 capacity per level
-        .prereq_slot = 0,             // Requires RAID Closet
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 0,
         .prereq_level = 2
     },
     {
-        .name = "NAS Tower",
-        .description = "+50000 capacity",
-        .category = UPGRADE_CAT_STORAGE,
+        .name = "SDR Cluster",
+        .description = "+5 sig/sec",
+        .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 2,
-        .max_level = 3,
-        .base_cost_cycles = 20000,
+        .max_level = 2,
+        .base_cost_cycles = 12800,
         .base_cost_ghosts = 0,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 50000.0f, // +50000 capacity per level
-        .prereq_slot = 1,             // Requires Hot-Swap Bays
-        .prereq_level = 3
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 1.0f,
+        .prereq_slot = 1,
+        .prereq_level = 2
     },
 
-    // PASSIVE (Category 3) - Ghost cost
+    // =========================================================================
+    // DECODER (Category 2) - Each level = +10% rare find bonus
+    // =========================================================================
     {
-        .name = "Auto-Logger",
-        .description = "Continuous scan",
-        .category = UPGRADE_CAT_PASSIVE,
+        .name = "Protocol Analyzer",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 1,
         .slot = 0,
-        .max_level = 1,
+        .max_level = 3,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = 25,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.0f,   // Boolean flag
+        .base_cost_ghosts = 15,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
-        .name = "Pattern Recognition",
-        .description = "+20% rare find",
-        .category = UPGRADE_CAT_PASSIVE,
+        .name = "Beacon Decoder",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 1,
         .slot = 1,
         .max_level = 3,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = 50,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 0.20f,  // +20% per level
-        .prereq_slot = 0,           // Requires Auto-Logger
-        .prereq_level = 1
+        .base_cost_ghosts = 45,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
     },
     {
-        .name = "Dark Market Access",
-        .description = "Sell dupes for cycles",
-        .category = UPGRADE_CAT_PASSIVE,
+        .name = "Exploit Hunter",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_DECODER,
         .tier = 1,
         .slot = 2,
-        .max_level = 1,
+        .max_level = 2,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = 100,
-        .cost_multiplier = 1.5f,
-        .effect_per_level = 1.0f,   // Boolean flag
-        .prereq_slot = 1,           // Requires Pattern Recognition
-        .prereq_level = 1
+        .base_cost_ghosts = 135,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
     }
 };
 

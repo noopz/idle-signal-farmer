@@ -25,6 +25,7 @@
 #include "sdcard.h"
 #include "ble_log.h"
 #include "sf_state.h"
+#include "sf_mechanics.h"
 #include "sf_ui.h"
 #include "screens.h"
 #include "esp_timer.h"
@@ -159,6 +160,10 @@ void app_main(void)
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "Signal Farmer state initialization failed: %s", esp_err_to_name(ret));
     }
+
+    // Initialize Signal Farmer game mechanics
+    ESP_LOGI(TAG, "Initializing Signal Farmer mechanics...");
+    sf_mechanics_init();
 
     // DEBUG: Clear creatures on startup for easier testing
     ESP_LOGW(TAG, "DEBUG: Clearing creatures on startup");

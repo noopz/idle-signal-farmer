@@ -3,7 +3,7 @@
  *
  * Implements the upgrades purchase screen with cyberpunk styling:
  * - Header with back button and resource counters
- * - Category tabs (ANTENNA, PROC, STORAGE, PASSIVE)
+ * - Category tabs (ANTENNA, CPU, DECODER)
  * - Scrollable upgrade list with status indicators
  * - Stats footer showing current bonuses
  */
@@ -16,6 +16,7 @@
 #include "sf_state.h"
 #include "sf_tiers.h"
 #include "sf_upgrades.h"
+#include "sf_mechanics.h"
 #include "lvgl.h"
 #include "esp_log.h"
 #include <stdio.h>
@@ -462,18 +463,13 @@ static void refresh_stats_footer(void)
     char stats_text[128];
     switch (s_current_category) {
         case UPGRADE_CAT_ANTENNA:
-            snprintf(stats_text, sizeof(stats_text), "+%.0f%% range", mults.range_mult * 100.0f);
+            snprintf(stats_text, sizeof(stats_text), "RSSI: %d dBm", sf_get_rssi_threshold());
             break;
-        case UPGRADE_CAT_PROCESSING:
-            snprintf(stats_text, sizeof(stats_text), "+%.0f%% speed", mults.speed_mult * 100.0f);
+        case UPGRADE_CAT_PROCESSOR:
+            snprintf(stats_text, sizeof(stats_text), "Cap: %lu sig/sec", (unsigned long)sf_get_signal_capacity());
             break;
-        case UPGRADE_CAT_STORAGE:
-            // Storage shows capacity, not mult
-            snprintf(stats_text, sizeof(stats_text), "Capacity upgrades");
-            break;
-        case UPGRADE_CAT_PASSIVE:
-            snprintf(stats_text, sizeof(stats_text), "+%.0f%% offline  +%.0f%% rare",
-                     mults.offline_mult * 100.0f, mults.rare_find_mult * 100.0f);
+        case UPGRADE_CAT_DECODER:
+            snprintf(stats_text, sizeof(stats_text), "+%.0f%% rare find", mults.rare_find_mult * 100.0f);
             break;
         default:
             snprintf(stats_text, sizeof(stats_text), "Stats");
@@ -550,18 +546,17 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_set_style_pad_all(tab_bar, 3, 0);
     lv_obj_clear_flag(tab_bar, LV_OBJ_FLAG_SCROLLABLE);
 
-    const char *tab_labels[] = {"ANT", "PROC", "STOR", "PASS"};
+    const char *tab_labels[] = {"ANTENNA", "CPU", "DECODER"};
     static sf_upgrade_category_t tab_categories[] = {
         UPGRADE_CAT_ANTENNA,
-        UPGRADE_CAT_PROCESSING,
-        UPGRADE_CAT_STORAGE,
-        UPGRADE_CAT_PASSIVE
+        UPGRADE_CAT_PROCESSOR,
+        UPGRADE_CAT_DECODER
     };
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         s_tab_buttons[i] = lv_button_create(tab_bar);
-        lv_obj_set_size(s_tab_buttons[i], 56, 28);
-        lv_obj_set_pos(s_tab_buttons[i], 2 + (i * 59), 2);
+        lv_obj_set_size(s_tab_buttons[i], 76, 28);
+        lv_obj_set_pos(s_tab_buttons[i], 2 + (i * 79), 2);
         lv_obj_add_event_cb(s_tab_buttons[i], tab_btn_cb, LV_EVENT_CLICKED, (void*)&tab_categories[i]);
 
         // Set initial style (first tab selected)

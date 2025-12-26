@@ -455,20 +455,18 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
                         out->range_mult += effect;
                         break;
 
-                    case UPGRADE_CAT_PROCESSING:
-                        // Processing upgrades affect scan speed
+                    case UPGRADE_CAT_PROCESSOR:
+                        // Processor upgrades affect scan speed
                         out->speed_mult += effect;
                         break;
 
-                    case UPGRADE_CAT_STORAGE:
-                        // Storage doesn't multiply, but affects capacity
-                        // Not tracked in multipliers (handled separately)
+                    case UPGRADE_CAT_DECODER:
+                        // Decoder upgrades affect rare finds
+                        out->rare_find_mult += effect;
                         break;
 
-                    case UPGRADE_CAT_PASSIVE:
-                        // Passive upgrades affect rare finds and offline earnings
-                        out->rare_find_mult += effect;
-                        out->offline_mult += effect;
+                    case UPGRADE_CAT_UNUSED:
+                        // Reserved for save compatibility
                         break;
 
                     default:

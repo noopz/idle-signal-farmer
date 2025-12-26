@@ -16,6 +16,7 @@
 #include "sf_state.h"
 #include "sf_tiers.h"
 #include "sf_rewards.h"
+#include "sf_mechanics.h"
 #include "ble_scanner.h"
 #include "lvgl.h"
 #include "esp_log.h"
@@ -70,6 +71,7 @@ static lv_obj_t *s_location_label = NULL;
 static lv_obj_t *s_scan_status_label = NULL;
 static lv_obj_t *s_signal_count_label = NULL;  // Replaced progress bar
 static lv_obj_t *s_signal_activity_label = NULL;  // Animated activity dots
+static lv_obj_t *s_mechanics_stats_label = NULL;  // RSSI threshold + capacity
 static lv_obj_t *s_cps_label = NULL;
 static lv_obj_t *s_antenna_icon = NULL;
 
@@ -508,6 +510,16 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_set_style_text_font(s_signal_activity_label, &lv_font_montserrat_14, 0);
     lv_obj_align(s_signal_activity_label, LV_ALIGN_TOP_RIGHT, -8, 22);
 
+    // Mechanics stats label (RSSI threshold + capacity)
+    s_mechanics_stats_label = lv_label_create(scanner_area);
+    char stats_buf[48];
+    snprintf(stats_buf, sizeof(stats_buf), "RSSI %ddBm | Cap %lu/s",
+             sf_get_rssi_threshold(), (unsigned long)sf_get_signal_capacity());
+    lv_label_set_text(s_mechanics_stats_label, stats_buf);
+    lv_obj_set_style_text_color(s_mechanics_stats_label, lv_color_hex(COLOR_COMMON), 0);
+    lv_obj_set_style_text_font(s_mechanics_stats_label, &lv_font_montserrat_14, 0);
+    lv_obj_align(s_mechanics_stats_label, LV_ALIGN_TOP_LEFT, 60, 40);
+
     // Cycles per second label
     s_cps_label = lv_label_create(scanner_area);
     lv_label_set_text(s_cps_label, "+0.0" LV_SYMBOL_REFRESH "/sec");
@@ -688,6 +700,37 @@ void sf_ui_update(void)
                 s_activity_frame = (s_activity_frame + 1) % 8;
                 lv_label_set_text(s_signal_activity_label, activity_frames[s_activity_frame]);
             }
+        }
+    }
+
+    // Update mechanics stats display (RSSI threshold + capacity + dropped)
+    if (s_mechanics_stats_label != NULL) {
+        static int8_t s_last_rssi = 0;
+        static uint32_t s_last_capacity = 0;
+        static uint32_t s_last_dropped = 0;
+
+        int8_t rssi = sf_get_rssi_threshold();
+        uint32_t capacity = sf_get_signal_capacity();
+
+        sf_signal_stats_t sig_stats;
+        sf_get_signal_stats(&sig_stats);
+
+        // Only update if values changed
+        if (rssi != s_last_rssi || capacity != s_last_capacity ||
+            sig_stats.total_dropped != s_last_dropped) {
+            s_last_rssi = rssi;
+            s_last_capacity = capacity;
+            s_last_dropped = sig_stats.total_dropped;
+
+            char mech_text[64];
+            if (sig_stats.total_dropped > 0) {
+                snprintf(mech_text, sizeof(mech_text), "RSSI %ddB | %lu/s | -%lu drop",
+                         rssi, (unsigned long)capacity, (unsigned long)sig_stats.total_dropped);
+            } else {
+                snprintf(mech_text, sizeof(mech_text), "RSSI %ddBm | Cap %lu/s",
+                         rssi, (unsigned long)capacity);
+            }
+            lv_label_set_text(s_mechanics_stats_label, mech_text);
         }
     }
 

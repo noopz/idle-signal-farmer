@@ -7,6 +7,9 @@
 #include "fingerprint.h"
 #include "creature_storage.h"
 #include "ble_log.h"
+#include "sf_rewards.h"
+#include "sf_state.h"
+#include "sf_mechanics.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -243,6 +246,24 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         return false;
     }
 
+    // === GAME MECHANICS FILTERING ===
+
+    // 1. RSSI Threshold Check (Antenna upgrade)
+    // Signals weaker than threshold are "out of range"
+    if (!sf_is_signal_in_range(scan->rssi)) {
+        // Signal too weak - not detected by current antenna
+        return false;
+    }
+
+    // 2. Signal Capacity Check (Processor upgrade)
+    // Can only process so many signals per second
+    if (!sf_try_process_signal()) {
+        // CPU overloaded - signal dropped
+        return false;
+    }
+
+    // === END GAME MECHANICS ===
+
     fingerprint_features_t features = {0};
 
     // Extract MAC-based features
@@ -350,6 +371,18 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
 
         // Store the new creature
         creature_storage_add(&s_last_fingerprint);
+
+        // Signal Farmer integration: calculate and award reward
+        sf_reward_t reward = sf_calculate_reward(&s_last_fingerprint, scan->rssi);
+
+        // Apply reward to game state (also tracks CPS)
+        sf_apply_reward(&reward);
+
+        // Record discovery for statistics
+        sf_state_add_discovery(hash, reward.rarity);
+
+        // Note: UI update (sf_ui_add_catch) is handled in display/nav.c
+        // when processing the catch queue to avoid circular dependencies
     }
 
     return is_new;
