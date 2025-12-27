@@ -25,27 +25,14 @@
 
 static const char *TAG = "sf_upgrades_ui";
 
-// =============================================================================
-// COLOR SCHEME (matching sf_ui.c)
-// =============================================================================
-#define COLOR_BG         0x0a0e14  // Deep black background
-#define COLOR_PRIMARY    0x00ff41  // Matrix green
-#define COLOR_SECONDARY  0x00d4ff  // Cyan (cycles)
-#define COLOR_GHOSTS     0xff00ff  // Magenta (ghosts)
-#define COLOR_UI_CHROME  0x1a1a2e  // Dark blue-gray (UI panels)
-#define COLOR_COMMON     0xaaaaaa  // Gray (brighter for readability)
-#define COLOR_LOCKED     0x444444  // Dark gray (locked)
-#define COLOR_AVAILABLE  0x00d4ff  // Cyan (available)
-#define COLOR_OWNED      0x00ff41  // Green (owned)
-#define COLOR_MAXED      0xffd700  // Gold (maxed)
+// Color scheme defined in screen_common.h (SF_COLOR_*)
 
 // =============================================================================
 // LAYOUT CONSTANTS
 // =============================================================================
-#define HEADER_HEIGHT    30
 #define TAB_HEIGHT       35
 #define FOOTER_HEIGHT    30
-#define LIST_HEIGHT      (LCD_HEIGHT - HEADER_HEIGHT - TAB_HEIGHT - FOOTER_HEIGHT)
+#define LIST_HEIGHT      (LCD_HEIGHT - SF_HEADER_HEIGHT - TAB_HEIGHT - FOOTER_HEIGHT)
 
 // =============================================================================
 // STYLE DEFINITIONS
@@ -77,22 +64,6 @@ static lv_timer_t *s_deferred_refresh_timer = NULL;
 // =============================================================================
 
 /**
- * Format large numbers with K/M suffixes
- */
-static void format_number(char *buf, size_t bufsize, uint64_t value)
-{
-    if (value >= 1000000000) {
-        snprintf(buf, bufsize, "%.1fB", value / 1000000000.0);
-    } else if (value >= 1000000) {
-        snprintf(buf, bufsize, "%.1fM", value / 1000000.0);
-    } else if (value >= 1000) {
-        snprintf(buf, bufsize, "%.1fK", value / 1000.0);
-    } else {
-        snprintf(buf, bufsize, "%llu", (unsigned long long)value);
-    }
-}
-
-/**
  * Get status icon for upgrade
  */
 static const char* get_upgrade_status_icon(const sf_upgrade_def_t *upgrade, uint8_t level, bool unlocked, bool can_afford)
@@ -115,15 +86,15 @@ static const char* get_upgrade_status_icon(const sf_upgrade_def_t *upgrade, uint
 static uint32_t get_upgrade_color(const sf_upgrade_def_t *upgrade, uint8_t level, bool unlocked, bool can_afford)
 {
     if (level >= upgrade->max_level) {
-        return COLOR_MAXED;  // Gold for maxed
+        return SF_COLOR_MAXED;  // Gold for maxed
     } else if (!unlocked) {
-        return COLOR_LOCKED;  // Dark gray for locked
+        return SF_COLOR_LOCKED;  // Dark gray for locked
     } else if (can_afford) {
-        return COLOR_AVAILABLE;  // Cyan for affordable
+        return SF_COLOR_AVAILABLE;  // Cyan for affordable
     } else if (level > 0) {
-        return COLOR_OWNED;  // Green for owned
+        return SF_COLOR_OWNED;  // Green for owned
     } else {
-        return COLOR_COMMON;  // Gray for unaffordable
+        return SF_COLOR_COMMON;  // Gray for unaffordable
     }
 }
 
@@ -146,48 +117,48 @@ static void init_sf_upgrades_styles(void)
 
     // Screen background - MUST be fully opaque
     lv_style_init(&s_style_sf_upgrades_screen_bg);
-    lv_style_set_bg_color(&s_style_sf_upgrades_screen_bg, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_sf_upgrades_screen_bg, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_sf_upgrades_screen_bg, LV_OPA_COVER);
     lv_style_set_pad_all(&s_style_sf_upgrades_screen_bg, 0);
 
     // Panel (header, tab bar, footer) - MUST be fully opaque
     lv_style_init(&s_style_sf_upgrades_panel);
-    lv_style_set_bg_color(&s_style_sf_upgrades_panel, lv_color_hex(COLOR_UI_CHROME));
+    lv_style_set_bg_color(&s_style_sf_upgrades_panel, lv_color_hex(SF_COLOR_UI_CHROME));
     lv_style_set_bg_opa(&s_style_sf_upgrades_panel, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_upgrades_panel, 0);
     lv_style_set_radius(&s_style_sf_upgrades_panel, 0);
 
     // Button (back button, inactive tab buttons) - MUST be fully opaque
     lv_style_init(&s_style_sf_upgrades_button);
-    lv_style_set_bg_color(&s_style_sf_upgrades_button, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_sf_upgrades_button, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_sf_upgrades_button, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_upgrades_button, 1);
-    lv_style_set_border_color(&s_style_sf_upgrades_button, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_border_color(&s_style_sf_upgrades_button, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_radius(&s_style_sf_upgrades_button, 2);
 
     // Active tab button - MUST be fully opaque
     lv_style_init(&s_style_sf_upgrades_tab_active);
-    lv_style_set_bg_color(&s_style_sf_upgrades_tab_active, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_bg_color(&s_style_sf_upgrades_tab_active, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_bg_opa(&s_style_sf_upgrades_tab_active, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_upgrades_tab_active, 1);
-    lv_style_set_border_color(&s_style_sf_upgrades_tab_active, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_border_color(&s_style_sf_upgrades_tab_active, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_radius(&s_style_sf_upgrades_tab_active, 3);
 
     // Labels
     lv_style_init(&s_style_sf_upgrades_label_primary);
-    lv_style_set_text_color(&s_style_sf_upgrades_label_primary, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_text_color(&s_style_sf_upgrades_label_primary, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_text_font(&s_style_sf_upgrades_label_primary, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_upgrades_label_secondary);
-    lv_style_set_text_color(&s_style_sf_upgrades_label_secondary, lv_color_hex(COLOR_SECONDARY));
+    lv_style_set_text_color(&s_style_sf_upgrades_label_secondary, lv_color_hex(SF_COLOR_SECONDARY));
     lv_style_set_text_font(&s_style_sf_upgrades_label_secondary, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_upgrades_label_ghosts);
-    lv_style_set_text_color(&s_style_sf_upgrades_label_ghosts, lv_color_hex(COLOR_GHOSTS));
+    lv_style_set_text_color(&s_style_sf_upgrades_label_ghosts, lv_color_hex(SF_COLOR_GHOSTS));
     lv_style_set_text_font(&s_style_sf_upgrades_label_ghosts, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_upgrades_label_muted);
-    lv_style_set_text_color(&s_style_sf_upgrades_label_muted, lv_color_hex(COLOR_COMMON));
+    lv_style_set_text_color(&s_style_sf_upgrades_label_muted, lv_color_hex(SF_COLOR_COMMON));
     lv_style_set_text_font(&s_style_sf_upgrades_label_muted, &lv_font_montserrat_14);
 
     s_sf_upgrades_styles_initialized = true;
@@ -238,12 +209,12 @@ static void deferred_refresh_timer_cb(lv_timer_t *timer)
         const sf_game_state_t *state = sf_state_get();
         if (state != NULL && s_header_cycles_label != NULL) {
             char buf[32];
-            format_number(buf, sizeof(buf), state->resources.cycles);
+            sf_format_number(buf, sizeof(buf), state->resources.cycles);
             char text[48];
             snprintf(text, sizeof(text), LV_SYMBOL_REFRESH " %s", buf);
             lv_label_set_text(s_header_cycles_label, text);
 
-            format_number(buf, sizeof(buf), state->resources.ghosts);
+            sf_format_number(buf, sizeof(buf), state->resources.ghosts);
             snprintf(text, sizeof(text), LV_SYMBOL_WIFI " %s", buf);
             lv_label_set_text(s_header_ghosts_label, text);
         }
@@ -289,11 +260,11 @@ static void tab_btn_cb(lv_event_t *e)
         for (int i = 0; i < 4; i++) {
             if (s_tab_buttons[i] != NULL) {
                 if (i == s_current_category) {
-                    lv_obj_set_style_bg_color(s_tab_buttons[i], lv_color_hex(COLOR_PRIMARY), 0);
-                    lv_obj_set_style_text_color(lv_obj_get_child(s_tab_buttons[i], 0), lv_color_hex(COLOR_BG), 0);
+                    lv_obj_set_style_bg_color(s_tab_buttons[i], lv_color_hex(SF_COLOR_PRIMARY), 0);
+                    lv_obj_set_style_text_color(lv_obj_get_child(s_tab_buttons[i], 0), lv_color_hex(SF_COLOR_BG), 0);
                 } else {
-                    lv_obj_set_style_bg_color(s_tab_buttons[i], lv_color_hex(COLOR_BG), 0);
-                    lv_obj_set_style_text_color(lv_obj_get_child(s_tab_buttons[i], 0), lv_color_hex(COLOR_PRIMARY), 0);
+                    lv_obj_set_style_bg_color(s_tab_buttons[i], lv_color_hex(SF_COLOR_BG), 0);
+                    lv_obj_set_style_text_color(lv_obj_get_child(s_tab_buttons[i], 0), lv_color_hex(SF_COLOR_PRIMARY), 0);
                 }
             }
         }
@@ -391,7 +362,7 @@ static void refresh_upgrade_list(void)
         // Create list item container - minimal styling
         lv_obj_t *item = lv_obj_create(s_upgrade_list);
         lv_obj_set_size(item, LCD_WIDTH - 20, 44);
-        lv_obj_set_style_bg_color(item, lv_color_hex(COLOR_UI_CHROME), 0);
+        lv_obj_set_style_bg_color(item, lv_color_hex(SF_COLOR_UI_CHROME), 0);
         lv_obj_set_style_bg_opa(item, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(item, 1, 0);
         lv_obj_set_style_border_color(item, lv_color_hex(color), 0);
@@ -421,11 +392,11 @@ static void refresh_upgrade_list(void)
 
             if ((uint16_t)ghosts > 0) {
                 char buf[16];
-                format_number(buf, sizeof(buf), (uint64_t)ghosts);
+                sf_format_number(buf, sizeof(buf), (uint64_t)ghosts);
                 snprintf(cost_str, sizeof(cost_str), "%s" LV_SYMBOL_WIFI, buf);
             } else {
                 char buf[16];
-                format_number(buf, sizeof(buf), (uint64_t)cycles);
+                sf_format_number(buf, sizeof(buf), (uint64_t)cycles);
                 snprintf(cost_str, sizeof(cost_str), "%s" LV_SYMBOL_REFRESH, buf);
             }
         }
@@ -449,7 +420,7 @@ static void refresh_upgrade_list(void)
 
         lv_obj_t *bottom_label = lv_label_create(item);
         lv_label_set_text(bottom_label, bottom_line);
-        lv_obj_set_style_text_color(bottom_label, lv_color_hex(COLOR_COMMON), 0);
+        lv_obj_set_style_text_color(bottom_label, lv_color_hex(SF_COLOR_COMMON), 0);
         lv_obj_set_style_text_font(bottom_label, &lv_font_montserrat_14, 0);
         lv_obj_align(bottom_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     }
@@ -513,7 +484,7 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     // HEADER (30px) - Back button and Resources
     // =========================================================================
     lv_obj_t *header = lv_obj_create(screen);
-    lv_obj_set_size(header, LCD_WIDTH, HEADER_HEIGHT);
+    lv_obj_set_size(header, LCD_WIDTH, SF_HEADER_HEIGHT);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_style(header, &s_style_sf_upgrades_panel, 0);
     lv_obj_set_style_pad_all(header, 4, 0);
@@ -540,14 +511,14 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     // Ghosts counter (fixed position X=120)
     s_header_ghosts_label = lv_label_create(header);
     lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
-    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_ghosts_label, 120, 5);
 
     // Cycles counter (fixed position X=175)
     s_header_cycles_label = lv_label_create(header);
     lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
-    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_cycles_label, 175, 5);
 
@@ -556,7 +527,7 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     // =========================================================================
     lv_obj_t *tab_bar = lv_obj_create(screen);
     lv_obj_set_size(tab_bar, LCD_WIDTH, TAB_HEIGHT);
-    lv_obj_align(tab_bar, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT);
+    lv_obj_align(tab_bar, LV_ALIGN_TOP_MID, 0, SF_HEADER_HEIGHT);
     lv_obj_add_style(tab_bar, &s_style_sf_upgrades_panel, 0);
     lv_obj_set_style_pad_all(tab_bar, 3, 0);
     lv_obj_clear_flag(tab_bar, LV_OBJ_FLAG_SCROLLABLE);
@@ -585,7 +556,7 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
         lv_obj_t *tab_label = lv_label_create(s_tab_buttons[i]);
         lv_label_set_text(tab_label, tab_labels[i]);
         if (i == 0) {
-            lv_obj_set_style_text_color(tab_label, lv_color_hex(COLOR_BG), 0);
+            lv_obj_set_style_text_color(tab_label, lv_color_hex(SF_COLOR_BG), 0);
             lv_obj_set_style_text_font(tab_label, &lv_font_montserrat_14, 0);
         } else {
             lv_obj_add_style(tab_label, &s_style_sf_upgrades_label_primary, 0);
@@ -598,8 +569,8 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     // =========================================================================
     lv_obj_t *list_container = lv_obj_create(screen);
     lv_obj_set_size(list_container, LCD_WIDTH, LIST_HEIGHT);
-    lv_obj_align(list_container, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT + TAB_HEIGHT);
-    lv_obj_set_style_bg_color(list_container, lv_color_hex(COLOR_BG), 0);
+    lv_obj_align(list_container, LV_ALIGN_TOP_MID, 0, SF_HEADER_HEIGHT + TAB_HEIGHT);
+    lv_obj_set_style_bg_color(list_container, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(list_container, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list_container, 0, 0);
     lv_obj_set_style_radius(list_container, 0, 0);
@@ -613,7 +584,7 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_set_size(s_upgrade_list, LCD_WIDTH - 8, LV_SIZE_CONTENT);
     lv_obj_align(s_upgrade_list, LV_ALIGN_TOP_LEFT, 0, 0);
     // Use solid background instead of transparent to reduce blending operations
-    lv_obj_set_style_bg_color(s_upgrade_list, lv_color_hex(COLOR_BG), 0);
+    lv_obj_set_style_bg_color(s_upgrade_list, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(s_upgrade_list, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_upgrade_list, 0, 0);
     lv_obj_set_style_pad_all(s_upgrade_list, 2, 0);
@@ -661,13 +632,13 @@ void sf_upgrades_ui_refresh(void)
     char buf[32];
 
     // Cycles
-    format_number(buf, sizeof(buf), state->resources.cycles);
+    sf_format_number(buf, sizeof(buf), state->resources.cycles);
     char cycles_text[48];
     snprintf(cycles_text, sizeof(cycles_text), LV_SYMBOL_REFRESH " %s", buf);
     lv_label_set_text(s_header_cycles_label, cycles_text);
 
     // Ghosts
-    format_number(buf, sizeof(buf), state->resources.ghosts);
+    sf_format_number(buf, sizeof(buf), state->resources.ghosts);
     char ghosts_text[48];
     snprintf(ghosts_text, sizeof(ghosts_text), LV_SYMBOL_WIFI " %s", buf);
     lv_label_set_text(s_header_ghosts_label, ghosts_text);

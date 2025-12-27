@@ -8,6 +8,8 @@
 
 #include "screen_common.h"
 #include "lvgl.h"
+#include <stdio.h>
+#include <inttypes.h>
 
 /* Shared state variables */
 
@@ -47,4 +49,30 @@ const char *get_rarity_name(uint8_t rarity)
         case 5: return "LEGENDARY";
         default: return "UNKNOWN";
     }
+}
+
+/**
+ * Format a number with K/M/B suffix for display
+ */
+void sf_format_number(char *buf, size_t bufsize, uint64_t value)
+{
+    if (value >= 1000000000ULL) {
+        snprintf(buf, bufsize, "%.1fB", value / 1000000000.0);
+    } else if (value >= 1000000ULL) {
+        snprintf(buf, bufsize, "%.1fM", value / 1000000.0);
+    } else if (value >= 1000ULL) {
+        snprintf(buf, bufsize, "%.1fK", value / 1000.0);
+    } else {
+        snprintf(buf, bufsize, "%" PRIu64, value);
+    }
+}
+
+/**
+ * Format a resource value with symbol prefix (e.g., "⟳ 1.2K")
+ */
+void sf_format_resource(char *buf, size_t bufsize, const char *symbol, uint64_t value)
+{
+    char num_buf[16];
+    sf_format_number(num_buf, sizeof(num_buf), value);
+    snprintf(buf, bufsize, "%s %s", symbol, num_buf);
 }

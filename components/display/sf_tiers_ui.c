@@ -23,24 +23,16 @@
 
 static const char *TAG = "sf_tiers_ui";
 
-// =============================================================================
-// COLOR SCHEME (matching sf_ui.c)
-// =============================================================================
-#define COLOR_BG         0x0a0e14  // Deep black background
-#define COLOR_PRIMARY    0x00ff41  // Matrix green
-#define COLOR_SECONDARY  0x00d4ff  // Cyan (cycles)
-#define COLOR_GHOSTS     0xff00ff  // Magenta (ghosts)
-#define COLOR_UI_CHROME  0x1a1a2e  // Dark blue-gray (UI panels)
-#define COLOR_LOCKED     0x444444  // Dark gray
-#define COLOR_UNLOCKED   0x00d4ff  // Cyan
-#define COLOR_CURRENT    0x00ff41  // Green
-#define COLOR_AFFORDABLE 0xffd700  // Gold
+// Color scheme defined in screen_common.h (SF_COLOR_*)
+// Additional colors for this screen
+#define COLOR_UNLOCKED   SF_COLOR_SECONDARY  // Cyan
+#define COLOR_CURRENT    SF_COLOR_PRIMARY    // Green
+#define COLOR_AFFORDABLE SF_COLOR_MAXED      // Gold
 
 // =============================================================================
 // LAYOUT CONSTANTS
 // =============================================================================
-#define HEADER_HEIGHT    50
-#define LIST_HEIGHT      (LCD_HEIGHT - HEADER_HEIGHT)
+#define LIST_HEIGHT      (LCD_HEIGHT - SF_HEADER_HEIGHT)
 #define TIER_ITEM_HEIGHT 46
 
 // =============================================================================
@@ -66,23 +58,6 @@ static lv_obj_t *s_header_cycles_label = NULL;
 static lv_obj_t *s_header_ghosts_label = NULL;
 
 // =============================================================================
-// HELPER FUNCTIONS
-// =============================================================================
-
-static void format_number(char *buf, size_t bufsize, uint64_t value)
-{
-    if (value >= 1000000000) {
-        snprintf(buf, bufsize, "%.1fB", value / 1000000000.0);
-    } else if (value >= 1000000) {
-        snprintf(buf, bufsize, "%.1fM", value / 1000000.0);
-    } else if (value >= 1000) {
-        snprintf(buf, bufsize, "%.1fK", value / 1000.0);
-    } else {
-        snprintf(buf, bufsize, "%" PRIu64, value);
-    }
-}
-
-// =============================================================================
 // STYLE INITIALIZATION
 // =============================================================================
 
@@ -92,32 +67,32 @@ static void init_styles(void)
 
     // Screen background
     lv_style_init(&s_style_screen_bg);
-    lv_style_set_bg_color(&s_style_screen_bg, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_screen_bg, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_screen_bg, LV_OPA_COVER);
     lv_style_set_pad_all(&s_style_screen_bg, 0);
 
     // Panel
     lv_style_init(&s_style_panel);
-    lv_style_set_bg_color(&s_style_panel, lv_color_hex(COLOR_UI_CHROME));
+    lv_style_set_bg_color(&s_style_panel, lv_color_hex(SF_COLOR_UI_CHROME));
     lv_style_set_bg_opa(&s_style_panel, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_panel, 0);
     lv_style_set_radius(&s_style_panel, 0);
 
     // Button
     lv_style_init(&s_style_button);
-    lv_style_set_bg_color(&s_style_button, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_button, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_button, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_button, 1);
-    lv_style_set_border_color(&s_style_button, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_border_color(&s_style_button, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_radius(&s_style_button, 2);
 
     // Labels
     lv_style_init(&s_style_label_primary);
-    lv_style_set_text_color(&s_style_label_primary, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_text_color(&s_style_label_primary, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_text_font(&s_style_label_primary, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_label_muted);
-    lv_style_set_text_color(&s_style_label_muted, lv_color_hex(COLOR_LOCKED));
+    lv_style_set_text_color(&s_style_label_muted, lv_color_hex(SF_COLOR_LOCKED));
     lv_style_set_text_font(&s_style_label_muted, &lv_font_montserrat_14);
 
     s_styles_initialized = true;
@@ -246,14 +221,14 @@ static void refresh_tier_list(void)
             color = COLOR_AFFORDABLE;
             icon = "$";  // Can unlock
         } else {
-            color = COLOR_LOCKED;
+            color = SF_COLOR_LOCKED;
             icon = "x";  // Locked
         }
 
         // Create item container
         lv_obj_t *item = lv_obj_create(s_tier_list);
         lv_obj_set_size(item, LCD_WIDTH - 16, TIER_ITEM_HEIGHT);
-        lv_obj_set_style_bg_color(item, lv_color_hex(COLOR_UI_CHROME), 0);
+        lv_obj_set_style_bg_color(item, lv_color_hex(SF_COLOR_UI_CHROME), 0);
         lv_obj_set_style_bg_opa(item, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(item, 1, 0);
         lv_obj_set_style_border_color(item, lv_color_hex(color), 0);
@@ -284,11 +259,11 @@ static void refresh_tier_list(void)
         } else {
             // Show unlock cost
             char cycles_buf[16];
-            format_number(cycles_buf, sizeof(cycles_buf), tier_def->unlock_cost_cycles);
+            sf_format_number(cycles_buf, sizeof(cycles_buf), tier_def->unlock_cost_cycles);
 
             if (tier_def->unlock_cost_ghosts > 0) {
                 char ghosts_buf[16];
-                format_number(ghosts_buf, sizeof(ghosts_buf), tier_def->unlock_cost_ghosts);
+                sf_format_number(ghosts_buf, sizeof(ghosts_buf), tier_def->unlock_cost_ghosts);
                 snprintf(line2, sizeof(line2), "%s" LV_SYMBOL_REFRESH " + %s" LV_SYMBOL_IMAGE,
                          cycles_buf, ghosts_buf);
             } else {
@@ -334,7 +309,7 @@ lv_obj_t *create_sf_tiers_screen(void *data)
     // Row 2: Resources (ghosts left, cycles right)
     // =========================================================================
     lv_obj_t *header = lv_obj_create(screen);
-    lv_obj_set_size(header, LCD_WIDTH, HEADER_HEIGHT);
+    lv_obj_set_size(header, LCD_WIDTH, SF_HEADER_HEIGHT);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_style(header, &s_style_panel, 0);
     lv_obj_set_style_pad_all(header, 4, 0);
@@ -366,14 +341,14 @@ lv_obj_t *create_sf_tiers_screen(void *data)
     s_header_ghosts_label = lv_label_create(header);
     if (state) {
         char buf[32];
-        format_number(buf, sizeof(buf), state->resources.ghosts);
+        sf_format_number(buf, sizeof(buf), state->resources.ghosts);
         char text[48];
         snprintf(text, sizeof(text), LV_SYMBOL_IMAGE " %s", buf);
         lv_label_set_text(s_header_ghosts_label, text);
     } else {
         lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_IMAGE " 0");
     }
-    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_ghosts_label, 4, 24);
 
@@ -381,14 +356,14 @@ lv_obj_t *create_sf_tiers_screen(void *data)
     s_header_cycles_label = lv_label_create(header);
     if (state) {
         char buf[32];
-        format_number(buf, sizeof(buf), state->resources.cycles);
+        sf_format_number(buf, sizeof(buf), state->resources.cycles);
         char text[48];
         snprintf(text, sizeof(text), LV_SYMBOL_REFRESH " %s", buf);
         lv_label_set_text(s_header_cycles_label, text);
     } else {
         lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
     }
-    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
     lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 24);
 
@@ -397,8 +372,8 @@ lv_obj_t *create_sf_tiers_screen(void *data)
     // =========================================================================
     lv_obj_t *list_container = lv_obj_create(screen);
     lv_obj_set_size(list_container, LCD_WIDTH, LIST_HEIGHT);
-    lv_obj_align(list_container, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT);
-    lv_obj_set_style_bg_color(list_container, lv_color_hex(COLOR_BG), 0);
+    lv_obj_align(list_container, LV_ALIGN_TOP_MID, 0, SF_HEADER_HEIGHT);
+    lv_obj_set_style_bg_color(list_container, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(list_container, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(list_container, 0, 0);
     lv_obj_set_style_pad_all(list_container, 4, 0);
@@ -408,7 +383,7 @@ lv_obj_t *create_sf_tiers_screen(void *data)
     // Tier list flex container
     s_tier_list = lv_obj_create(list_container);
     lv_obj_set_size(s_tier_list, LCD_WIDTH - 8, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(s_tier_list, lv_color_hex(COLOR_BG), 0);
+    lv_obj_set_style_bg_color(s_tier_list, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(s_tier_list, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_tier_list, 0, 0);
     lv_obj_set_style_pad_all(s_tier_list, 2, 0);
@@ -432,7 +407,7 @@ void sf_tiers_ui_refresh(void)
     if (state) {
         if (s_header_cycles_label) {
             char buf[32];
-            format_number(buf, sizeof(buf), state->resources.cycles);
+            sf_format_number(buf, sizeof(buf), state->resources.cycles);
             char text[48];
             snprintf(text, sizeof(text), LV_SYMBOL_REFRESH " %s", buf);
             lv_label_set_text(s_header_cycles_label, text);
@@ -440,7 +415,7 @@ void sf_tiers_ui_refresh(void)
 
         if (s_header_ghosts_label) {
             char buf[32];
-            format_number(buf, sizeof(buf), state->resources.ghosts);
+            sf_format_number(buf, sizeof(buf), state->resources.ghosts);
             char text[48];
             snprintf(text, sizeof(text), LV_SYMBOL_IMAGE " %s", buf);
             lv_label_set_text(s_header_ghosts_label, text);

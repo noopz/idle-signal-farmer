@@ -25,28 +25,14 @@
 
 static const char *TAG = "sf_ui";
 
-// =============================================================================
-// CYBERPUNK COLOR SCHEME
-// =============================================================================
-#define COLOR_BG         0x0a0e14  // Deep black background
-#define COLOR_PRIMARY    0x00ff41  // Matrix green (primary text)
-#define COLOR_SECONDARY  0x00d4ff  // Cyan (cycles)
-#define COLOR_GHOSTS     0xff00ff  // Magenta (ghosts)
-#define COLOR_EXPLOITS   0xffd700  // Gold (exploits)
-#define COLOR_UI_CHROME  0x1a1a2e  // Dark blue-gray (UI panels)
-#define COLOR_COMMON     0xaaaaaa  // Gray (brighter for readability)
-#define COLOR_UNCOMMON   0x00ff41  // Green
-#define COLOR_RARE       0x00d4ff  // Cyan
-#define COLOR_EPIC       0xff00ff  // Magenta
-#define COLOR_LEGENDARY  0xffd700  // Gold
+// Color scheme defined in screen_common.h (SF_COLOR_*)
 
 // =============================================================================
 // LAYOUT CONSTANTS (320x240 portrait, rotated to 240x320)
 // =============================================================================
-#define HEADER_HEIGHT    50
 #define NAV_BAR_HEIGHT   40
 #define SCANNER_HEIGHT   75
-#define FEED_HEIGHT      (LCD_HEIGHT - HEADER_HEIGHT - SCANNER_HEIGHT - NAV_BAR_HEIGHT)
+#define FEED_HEIGHT      (LCD_HEIGHT - SF_HEADER_HEIGHT - SCANNER_HEIGHT - NAV_BAR_HEIGHT)
 
 // =============================================================================
 // STYLE DEFINITIONS
@@ -122,33 +108,17 @@ static uint32_t s_last_feed_update_ms = 0;  // Throttle feed updates
 // =============================================================================
 
 /**
- * Format large numbers with K/M suffixes
- */
-static void format_number(char *buf, size_t bufsize, uint64_t value)
-{
-    if (value >= 1000000000) {
-        snprintf(buf, bufsize, "%.1fB", value / 1000000000.0);
-    } else if (value >= 1000000) {
-        snprintf(buf, bufsize, "%.1fM", value / 1000000.0);
-    } else if (value >= 1000) {
-        snprintf(buf, bufsize, "%.1fK", value / 1000.0);
-    } else {
-        snprintf(buf, bufsize, "%llu", (unsigned long long)value);
-    }
-}
-
-/**
  * Get rarity color for Signal Farmer
  */
 static uint32_t get_sf_rarity_color(sf_rarity_t rarity)
 {
     switch (rarity) {
-        case RARITY_COMMON:    return COLOR_COMMON;
-        case RARITY_UNCOMMON:  return COLOR_UNCOMMON;
-        case RARITY_RARE:      return COLOR_RARE;
-        case RARITY_EPIC:      return COLOR_EPIC;
-        case RARITY_LEGENDARY: return COLOR_LEGENDARY;
-        default:               return COLOR_PRIMARY;
+        case RARITY_COMMON:    return SF_COLOR_COMMON;
+        case RARITY_UNCOMMON:  return SF_COLOR_PRIMARY;   // Green
+        case RARITY_RARE:      return SF_COLOR_SECONDARY; // Cyan
+        case RARITY_EPIC:      return SF_COLOR_GHOSTS;    // Magenta
+        case RARITY_LEGENDARY: return SF_COLOR_MAXED;     // Gold
+        default:               return SF_COLOR_PRIMARY;
     }
 }
 
@@ -186,47 +156,47 @@ static void init_sf_styles(void)
 
     // Screen background - MUST be fully opaque
     lv_style_init(&s_style_sf_screen_bg);
-    lv_style_set_bg_color(&s_style_sf_screen_bg, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_sf_screen_bg, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_sf_screen_bg, LV_OPA_COVER);
     lv_style_set_pad_all(&s_style_sf_screen_bg, 0);
 
     // Panel (header, nav bar, feed container) - MUST be fully opaque
     lv_style_init(&s_style_sf_panel);
-    lv_style_set_bg_color(&s_style_sf_panel, lv_color_hex(COLOR_UI_CHROME));
+    lv_style_set_bg_color(&s_style_sf_panel, lv_color_hex(SF_COLOR_UI_CHROME));
     lv_style_set_bg_opa(&s_style_sf_panel, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_panel, 0);
     lv_style_set_radius(&s_style_sf_panel, 0);
 
     // Button - MUST be fully opaque
     lv_style_init(&s_style_sf_button);
-    lv_style_set_bg_color(&s_style_sf_button, lv_color_hex(COLOR_BG));
+    lv_style_set_bg_color(&s_style_sf_button, lv_color_hex(SF_COLOR_BG));
     lv_style_set_bg_opa(&s_style_sf_button, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_button, 1);
-    lv_style_set_border_color(&s_style_sf_button, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_border_color(&s_style_sf_button, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_radius(&s_style_sf_button, 4);
 
     // Feed item - use solid background to avoid blending operations
     lv_style_init(&s_style_sf_feed_item);
-    lv_style_set_bg_color(&s_style_sf_feed_item, lv_color_hex(COLOR_UI_CHROME));
+    lv_style_set_bg_color(&s_style_sf_feed_item, lv_color_hex(SF_COLOR_UI_CHROME));
     lv_style_set_bg_opa(&s_style_sf_feed_item, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_sf_feed_item, 0);
     lv_style_set_pad_all(&s_style_sf_feed_item, 2);
 
     // Labels
     lv_style_init(&s_style_sf_label_primary);
-    lv_style_set_text_color(&s_style_sf_label_primary, lv_color_hex(COLOR_PRIMARY));
+    lv_style_set_text_color(&s_style_sf_label_primary, lv_color_hex(SF_COLOR_PRIMARY));
     lv_style_set_text_font(&s_style_sf_label_primary, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_label_secondary);
-    lv_style_set_text_color(&s_style_sf_label_secondary, lv_color_hex(COLOR_SECONDARY));
+    lv_style_set_text_color(&s_style_sf_label_secondary, lv_color_hex(SF_COLOR_SECONDARY));
     lv_style_set_text_font(&s_style_sf_label_secondary, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_label_ghosts);
-    lv_style_set_text_color(&s_style_sf_label_ghosts, lv_color_hex(COLOR_GHOSTS));
+    lv_style_set_text_color(&s_style_sf_label_ghosts, lv_color_hex(SF_COLOR_GHOSTS));
     lv_style_set_text_font(&s_style_sf_label_ghosts, &lv_font_montserrat_14);
 
     lv_style_init(&s_style_sf_label_muted);
-    lv_style_set_text_color(&s_style_sf_label_muted, lv_color_hex(COLOR_COMMON));
+    lv_style_set_text_color(&s_style_sf_label_muted, lv_color_hex(SF_COLOR_COMMON));
     lv_style_set_text_font(&s_style_sf_label_muted, &lv_font_montserrat_14);
 
     s_sf_styles_initialized = true;
@@ -312,7 +282,7 @@ static lv_obj_t *load_feed_item(lv_obj_t *parent, int32_t index)
 
     // Format reward
     char reward_text[16];
-    format_number(reward_text, sizeof(reward_text), entry->cycles_reward);
+    sf_format_number(reward_text, sizeof(reward_text), entry->cycles_reward);
 
     // Create single combined label directly on parent (no container)
     // Format: "★ DeviceName           +1.2K⟳"
@@ -430,7 +400,7 @@ lv_obj_t *create_sf_main_screen(void *data)
     // HEADER (50px) - Two rows: Location on top, Resources below
     // =========================================================================
     lv_obj_t *header = lv_obj_create(screen);
-    lv_obj_set_size(header, LCD_WIDTH, HEADER_HEIGHT);
+    lv_obj_set_size(header, LCD_WIDTH, SF_HEADER_HEIGHT);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_style(header, &s_style_sf_panel, 0);
     lv_obj_set_style_pad_all(header, 4, 0);
@@ -462,14 +432,14 @@ lv_obj_t *create_sf_main_screen(void *data)
     // Ghosts - left side of resources row
     s_header_ghosts_label = lv_label_create(header);
     lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
-    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_ghosts_label, 4, 26);
 
     // Cycles counter - right side of resources row
     s_header_cycles_label = lv_label_create(header);
     lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
-    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
     lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 26);
 
@@ -483,8 +453,8 @@ lv_obj_t *create_sf_main_screen(void *data)
     // =========================================================================
     lv_obj_t *scanner_area = lv_obj_create(screen);
     lv_obj_set_size(scanner_area, LCD_WIDTH, SCANNER_HEIGHT);
-    lv_obj_align(scanner_area, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT);
-    lv_obj_set_style_bg_color(scanner_area, lv_color_hex(COLOR_UI_CHROME), 0);
+    lv_obj_align(scanner_area, LV_ALIGN_TOP_MID, 0, SF_HEADER_HEIGHT);
+    lv_obj_set_style_bg_color(scanner_area, lv_color_hex(SF_COLOR_UI_CHROME), 0);
     lv_obj_set_style_bg_opa(scanner_area, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(scanner_area, 0, 0);
     lv_obj_set_style_radius(scanner_area, 0, 0);
@@ -494,14 +464,14 @@ lv_obj_t *create_sf_main_screen(void *data)
     // === ROW 1: CPS (Y: 6) ===
     s_cps_label = lv_label_create(scanner_area);
     lv_label_set_text(s_cps_label, "+0.0" LV_SYMBOL_REFRESH "/s");
-    lv_obj_set_style_text_color(s_cps_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_color(s_cps_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_cps_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_cps_label, 8, 6);
 
     // Activity indicator (right side) - simple wave animation
     s_signal_activity_label = lv_label_create(scanner_area);
     lv_label_set_text(s_signal_activity_label, "   ");
-    lv_obj_set_style_text_color(s_signal_activity_label, lv_color_hex(COLOR_PRIMARY), 0);
+    lv_obj_set_style_text_color(s_signal_activity_label, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_set_style_text_font(s_signal_activity_label, &lv_font_montserrat_14, 0);
     lv_obj_align(s_signal_activity_label, LV_ALIGN_TOP_RIGHT, -8, 6);
 
@@ -511,7 +481,7 @@ lv_obj_t *create_sf_main_screen(void *data)
     snprintf(metrics_buf, sizeof(metrics_buf), "%dsig  %ddB  cap:%lu",
              0, sf_get_rssi_threshold(), (unsigned long)sf_get_signal_capacity());
     lv_label_set_text(s_signal_count_label, metrics_buf);
-    lv_obj_set_style_text_color(s_signal_count_label, lv_color_hex(COLOR_COMMON), 0);
+    lv_obj_set_style_text_color(s_signal_count_label, lv_color_hex(SF_COLOR_COMMON), 0);
     lv_obj_set_style_text_font(s_signal_count_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_signal_count_label, 8, 28);
 
@@ -531,8 +501,8 @@ lv_obj_t *create_sf_main_screen(void *data)
     // =========================================================================
     s_feed_container = lv_obj_create(screen);
     lv_obj_set_size(s_feed_container, LCD_WIDTH, FEED_HEIGHT);
-    lv_obj_align(s_feed_container, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT + SCANNER_HEIGHT);
-    lv_obj_set_style_bg_color(s_feed_container, lv_color_hex(COLOR_BG), 0);
+    lv_obj_align(s_feed_container, LV_ALIGN_TOP_MID, 0, SF_HEADER_HEIGHT + SCANNER_HEIGHT);
+    lv_obj_set_style_bg_color(s_feed_container, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_bg_opa(s_feed_container, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_feed_container, 0, 0);
     lv_obj_set_style_radius(s_feed_container, 4, 0);
@@ -633,7 +603,7 @@ void sf_ui_update(void)
     // Cycles - only update if changed (right-aligned, needs realign after text change)
     if (state->resources.cycles != s_last_cycles) {
         s_last_cycles = state->resources.cycles;
-        format_number(buf, sizeof(buf), state->resources.cycles);
+        sf_format_number(buf, sizeof(buf), state->resources.cycles);
         char cycles_text[48];
         snprintf(cycles_text, sizeof(cycles_text), LV_SYMBOL_REFRESH " %s", buf);
         lv_label_set_text(s_header_cycles_label, cycles_text);
@@ -644,7 +614,7 @@ void sf_ui_update(void)
     // Ghosts - only update if changed
     if (state->resources.ghosts != s_last_ghosts) {
         s_last_ghosts = state->resources.ghosts;
-        format_number(buf, sizeof(buf), state->resources.ghosts);
+        sf_format_number(buf, sizeof(buf), state->resources.ghosts);
         char ghosts_text[48];
         snprintf(ghosts_text, sizeof(ghosts_text), LV_SYMBOL_WIFI " %s", buf);
         lv_label_set_text(s_header_ghosts_label, ghosts_text);
@@ -653,7 +623,7 @@ void sf_ui_update(void)
     // Exploits - only update if label exists and changed
     if (s_header_exploits_label != NULL && state->resources.exploits != s_last_exploits) {
         s_last_exploits = state->resources.exploits;
-        format_number(buf, sizeof(buf), state->resources.exploits);
+        sf_format_number(buf, sizeof(buf), state->resources.exploits);
         char exploits_text[48];
         snprintf(exploits_text, sizeof(exploits_text), LV_SYMBOL_WARNING " %s", buf);
         lv_label_set_text(s_header_exploits_label, exploits_text);

@@ -21,13 +21,7 @@
 
 static const char *TAG = "sf_stats_ui";
 
-// Layout constants (matching sf_upgrades_ui.c)
-#define HEADER_HEIGHT    30
-#define COLOR_BG         0x0a0e14
-#define COLOR_PRIMARY    0x00ff41
-#define COLOR_SECONDARY  0x00d4ff
-#define COLOR_GHOSTS     0xff00ff
-#define COLOR_UI_CHROME  0x1a1a2e
+// Color scheme defined in screen_common.h (SF_COLOR_*)
 
 // Screen elements
 static lv_obj_t *s_screen = NULL;
@@ -80,7 +74,7 @@ static void init_styles(void)
 
     // Panel style (for header - matches upgrades)
     lv_style_init(&s_style_panel);
-    lv_style_set_bg_color(&s_style_panel, lv_color_hex(COLOR_UI_CHROME));
+    lv_style_set_bg_color(&s_style_panel, lv_color_hex(SF_COLOR_UI_CHROME));
     lv_style_set_bg_opa(&s_style_panel, LV_OPA_COVER);
     lv_style_set_border_width(&s_style_panel, 0);
     lv_style_set_radius(&s_style_panel, 0);
@@ -88,7 +82,7 @@ static void init_styles(void)
 
     // Section header style
     lv_style_init(&s_style_section);
-    lv_style_set_text_color(&s_style_section, lv_color_hex(COLOR_SECONDARY));
+    lv_style_set_text_color(&s_style_section, lv_color_hex(SF_COLOR_SECONDARY));
     lv_style_set_text_font(&s_style_section, &lv_font_montserrat_14);
 
     // Label style (grey)
@@ -165,11 +159,11 @@ lv_obj_t *sf_stats_ui_create(void)
 
     // Create screen
     s_screen = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(s_screen, lv_color_hex(COLOR_BG), 0);
+    lv_obj_set_style_bg_color(s_screen, lv_color_hex(SF_COLOR_BG), 0);
 
     // === HEADER (30px - single line, matches upgrades screen) ===
     lv_obj_t *header = lv_obj_create(s_screen);
-    lv_obj_set_size(header, 240, HEADER_HEIGHT);
+    lv_obj_set_size(header, 240, SF_HEADER_HEIGHT);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_style(header, &s_style_panel, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
@@ -178,9 +172,9 @@ lv_obj_t *sf_stats_ui_create(void)
     lv_obj_t *back_btn = lv_btn_create(header);
     lv_obj_set_size(back_btn, 24, 22);
     lv_obj_set_pos(back_btn, 2, 4);
-    lv_obj_set_style_bg_color(back_btn, lv_color_hex(COLOR_BG), 0);
+    lv_obj_set_style_bg_color(back_btn, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_border_width(back_btn, 1, 0);
-    lv_obj_set_style_border_color(back_btn, lv_color_hex(COLOR_PRIMARY), 0);
+    lv_obj_set_style_border_color(back_btn, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_set_style_radius(back_btn, 2, 0);
     lv_obj_set_style_pad_all(back_btn, 0, 0);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
@@ -193,29 +187,29 @@ lv_obj_t *sf_stats_ui_create(void)
     // Title
     lv_obj_t *title = lv_label_create(header);
     lv_label_set_text(title, "STATS");
-    lv_obj_set_style_text_color(title, lv_color_hex(COLOR_PRIMARY), 0);
+    lv_obj_set_style_text_color(title, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(title, 32, 7);
 
     // Ghosts counter (at position 120)
     s_header_ghosts_label = lv_label_create(header);
     lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
-    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_ghosts_label, 120, 7);
 
     // Cycles counter (at position 175)
     s_header_cycles_label = lv_label_create(header);
     lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
-    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
     lv_obj_set_pos(s_header_cycles_label, 175, 7);
 
     // === CONTENT AREA (scrollable) ===
     // Outer scrollable container
     lv_obj_t *scroll_container = lv_obj_create(s_screen);
-    lv_obj_set_size(scroll_container, 240, 320 - HEADER_HEIGHT);
-    lv_obj_set_pos(scroll_container, 0, HEADER_HEIGHT);
+    lv_obj_set_size(scroll_container, 240, 320 - SF_HEADER_HEIGHT);
+    lv_obj_set_pos(scroll_container, 0, SF_HEADER_HEIGHT);
     lv_obj_set_style_bg_color(scroll_container, lv_color_hex(0x0a0e14), 0);
     lv_obj_set_style_bg_opa(scroll_container, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(scroll_container, 0, 0);
@@ -305,32 +299,6 @@ lv_obj_t *create_sf_stats_screen(void *data)
     return sf_stats_ui_create();
 }
 
-// Helper to format large numbers with K/M suffix
-static void format_number(char *buf, size_t bufsize, uint64_t value)
-{
-    if (value >= 1000000000ULL) {
-        snprintf(buf, bufsize, "%.1fB", value / 1000000000.0);
-    } else if (value >= 1000000ULL) {
-        snprintf(buf, bufsize, "%.1fM", value / 1000000.0);
-    } else if (value >= 1000ULL) {
-        snprintf(buf, bufsize, "%.1fK", value / 1000.0);
-    } else {
-        snprintf(buf, bufsize, "%" PRIu64, value);
-    }
-}
-
-// Helper to format resource counts with K/M suffix
-static void format_resource(char *buf, size_t bufsize, const char *symbol, uint64_t value)
-{
-    if (value >= 1000000ULL) {
-        snprintf(buf, bufsize, "%s %.1fM", symbol, value / 1000000.0);
-    } else if (value >= 1000ULL) {
-        snprintf(buf, bufsize, "%s %.1fK", symbol, value / 1000.0);
-    } else {
-        snprintf(buf, bufsize, "%s %" PRIu64, symbol, value);
-    }
-}
-
 void sf_stats_ui_refresh(void)
 {
     if (s_screen == NULL) return;
@@ -344,11 +312,11 @@ void sf_stats_ui_refresh(void)
 
     // Update header resources
     if (state && s_header_cycles_label) {
-        format_resource(buf, sizeof(buf), LV_SYMBOL_REFRESH, state->resources.cycles);
+        sf_format_resource(buf, sizeof(buf), LV_SYMBOL_REFRESH, state->resources.cycles);
         lv_label_set_text(s_header_cycles_label, buf);
     }
     if (state && s_header_ghosts_label) {
-        format_resource(buf, sizeof(buf), LV_SYMBOL_WIFI, state->resources.ghosts);
+        sf_format_resource(buf, sizeof(buf), LV_SYMBOL_WIFI, state->resources.ghosts);
         lv_label_set_text(s_header_ghosts_label, buf);
     }
 
@@ -419,21 +387,21 @@ void sf_stats_ui_refresh(void)
     if (s_signals_dropped_label) {
         sf_signal_stats_t stats;
         sf_get_signal_stats(&stats);
-        format_number(buf, sizeof(buf), stats.total_dropped);
+        sf_format_number(buf, sizeof(buf), stats.total_dropped);
         lv_label_set_text(s_signals_dropped_label, buf);
     }
 
     // Lifetime
     if (s_devices_seen_label && state) {
-        format_number(buf, sizeof(buf), state->total_devices_seen);
+        sf_format_number(buf, sizeof(buf), state->total_devices_seen);
         lv_label_set_text(s_devices_seen_label, buf);
     }
     if (s_total_scans_label && state) {
-        format_number(buf, sizeof(buf), state->total_scans);
+        sf_format_number(buf, sizeof(buf), state->total_scans);
         lv_label_set_text(s_total_scans_label, buf);
     }
     if (s_lifetime_cycles_label && state) {
-        format_number(buf, sizeof(buf), state->lifetime_cycles);
+        sf_format_number(buf, sizeof(buf), state->lifetime_cycles);
         lv_label_set_text(s_lifetime_cycles_label, buf);
     }
 }
