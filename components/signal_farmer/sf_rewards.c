@@ -115,59 +115,59 @@ sf_rarity_t sf_get_rarity(const fingerprint_features_t *features) {
     // EPIC checks (200+ cycles + Ghosts + Exploits)
     // SHIELD (custom manufacturer 0x3456)
     if (features->manufacturer_id == 0x3456) {
-        ESP_LOGI(TAG, "EPIC: SHIELD device detected");
+        ESP_LOGD(TAG, "EPIC: SHIELD device detected");
         return RARITY_EPIC;
     }
 
     // Medical devices
     if (is_medical_device(features)) {
-        ESP_LOGI(TAG, "EPIC: Medical device detected");
+        ESP_LOGD(TAG, "EPIC: Medical device detected");
         return RARITY_EPIC;
     }
 
     // Aranet4 sensor
     if (is_aranet4(features)) {
-        ESP_LOGI(TAG, "EPIC: Aranet4 sensor detected");
+        ESP_LOGD(TAG, "EPIC: Aranet4 sensor detected");
         return RARITY_EPIC;
     }
 
     // RARE checks (50-100 cycles + Ghosts)
     // Smart home devices
     if (is_smart_home_device(features)) {
-        ESP_LOGI(TAG, "RARE: Smart home device detected");
+        ESP_LOGD(TAG, "RARE: Smart home device detected");
         return RARITY_RARE;
     }
 
     // Custom service UUID
     if (has_custom_service_uuid(features)) {
-        ESP_LOGI(TAG, "RARE: Custom service UUID detected");
+        ESP_LOGD(TAG, "RARE: Custom service UUID detected");
         return RARITY_RARE;
     }
 
     // AirTag/FindMy (Apple type 0x12)
     uint8_t apple_type = get_apple_type(features);
     if (apple_type == 0x12) {
-        ESP_LOGI(TAG, "RARE: AirTag/FindMy detected");
+        ESP_LOGD(TAG, "RARE: AirTag/FindMy detected");
         return RARITY_RARE;
     }
 
     // UNCOMMON checks (10-25 cycles + chance for Ghost)
     // AirPods (Apple type 0x07)
     if (apple_type == 0x07) {
-        ESP_LOGI(TAG, "UNCOMMON: AirPods detected");
+        ESP_LOGD(TAG, "UNCOMMON: AirPods detected");
         return RARITY_UNCOMMON;
     }
 
     // Named device (has non-empty name)
     if (features->device_name[0] != '\0') {
-        ESP_LOGI(TAG, "UNCOMMON: Named device detected: %s", features->device_name);
+        ESP_LOGD(TAG, "UNCOMMON: Named device: %s", features->device_name);
         return RARITY_UNCOMMON;
     }
 
     // Heart Rate Monitor (service UUID 0x180D)
     for (int i = 0; i < features->service_uuids_16_count; i++) {
         if (features->service_uuids_16[i] == 0x180D) {
-            ESP_LOGI(TAG, "UNCOMMON: Heart Rate Monitor detected");
+            ESP_LOGD(TAG, "UNCOMMON: Heart Rate Monitor detected");
             return RARITY_UNCOMMON;
         }
     }
@@ -361,9 +361,8 @@ sf_reward_t sf_calculate_reward(const device_fingerprint_t *fp, int8_t rssi) {
     reward.cycles = (uint32_t)(reward.cycles * total_mult);
     reward.ghosts = (uint16_t)(reward.ghosts * total_mult);
 
-    ESP_LOGI(TAG, "Reward calculated: %" PRIu32 " cycles, %u ghosts, %u exploits (rarity=%d, rssi=%d, mult=%.2f)",
-             reward.cycles, reward.ghosts, reward.exploits,
-             reward.rarity, rssi, reward.proximity_mult);
+    ESP_LOGD(TAG, "Reward: +%" PRIu32 "c +%ug (rarity=%d rssi=%d)",
+             reward.cycles, reward.ghosts, reward.rarity, rssi);
 
     return reward;
 }
@@ -389,8 +388,9 @@ void sf_apply_reward(const sf_reward_t *reward) {
     // Track for cycles/sec calculation
     s_recent_cycles += reward->cycles;
 
-    ESP_LOGI(TAG, "Applied reward: +%" PRIu32 " cycles, +%u ghosts, +%u exploits",
-             reward->cycles, reward->ghosts, reward->exploits);
+    // Debug-only log for applied rewards
+    ESP_LOGD(TAG, "Applied: +%" PRIu32 "c +%ug",
+             reward->cycles, reward->ghosts);
 }
 
 // Rolling window CPS tracking (30 second window)

@@ -451,51 +451,6 @@ void display_show_splash(void)
     lvgl_unlock();
 }
 
-void display_show_collection(void)
-{
-    ESP_LOGI(TAG, "Showing collection screen");
-    if (!lvgl_lock()) {
-        ESP_LOGW(TAG, "Could not acquire LVGL lock for collection screen");
-        return;
-    }
-    nav_goto(SCREEN_LIST, NULL);
-    lvgl_unlock();
-}
-
-void display_show_creature_detail(const uint8_t hash[8])
-{
-    ESP_LOGI(TAG, "Showing creature detail");
-    if (!lvgl_lock()) {
-        ESP_LOGW(TAG, "Could not acquire LVGL lock for creature detail");
-        return;
-    }
-    // Pass hash as data pointer (in real implementation, would copy to persistent storage)
-    nav_goto(SCREEN_DETAIL, (void *)hash);
-    lvgl_unlock();
-}
-
-void display_show_catch_animation(const char *name, uint8_t rarity)
-{
-    ESP_LOGI(TAG, "Showing catch animation for: %s (rarity %d)", name, rarity);
-    if (!lvgl_lock()) {
-        ESP_LOGW(TAG, "Could not acquire LVGL lock for catch animation");
-        return;
-    }
-    nav_show_catch_overlay(name, rarity);
-    lvgl_unlock();
-}
-
-void display_show_stats(void)
-{
-    ESP_LOGI(TAG, "Showing stats screen");
-    if (!lvgl_lock()) {
-        ESP_LOGW(TAG, "Could not acquire LVGL lock for stats screen");
-        return;
-    }
-    nav_goto(SCREEN_STATS, NULL);
-    lvgl_unlock();
-}
-
 void display_show_sf_main(void)
 {
     ESP_LOGI(TAG, "Showing Signal Farmer main screen");
@@ -518,18 +473,6 @@ void display_update(void)
      *
      * See: https://github.com/lvgl/lv_port_esp32/blob/master/main/main.c
      */
-}
-
-void display_check_catch_queue(void)
-{
-    /* Check catch queue with proper locking.
-     * Skip if lock not available - will be called again next loop iteration.
-     * This prevents blocking main loop and starving IDLE0 watchdog. */
-    if (!lvgl_lock()) {
-        return;  // LVGL task busy, try again later
-    }
-    nav_check_catch_queue();
-    lvgl_unlock();
 }
 
 void display_sf_update(void)

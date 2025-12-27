@@ -86,6 +86,12 @@ typedef struct {
 void sf_get_signal_stats(sf_signal_stats_t *stats);
 
 /**
+ * Get signals processed in the last 10 seconds (rolling window).
+ * This is the value displayed in the UI.
+ */
+uint32_t sf_get_signals_in_window(void);
+
+/**
  * Reset per-second counters (called internally each second)
  */
 void sf_reset_second_counters(void);

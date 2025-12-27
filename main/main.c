@@ -1,8 +1,8 @@
 /**
- * BLE Pokemon Collector
+ * Signal Farmer
  *
- * A handheld device that passively scans for Bluetooth devices,
- * fingerprints them, and "collects" them like Pokemon.
+ * An idle game that passively scans for Bluetooth devices,
+ * fingerprints them, and rewards the player with resources.
  *
  * Hardware: Waveshare ESP32-S3-Touch-LCD-2.8
  */
@@ -18,8 +18,6 @@
 
 #include "ble_scanner.h"
 #include "fingerprint.h"
-#include "creature_storage.h"
-#include "catch_queue.h"
 #include "display.h"
 #include "audio.h"
 #include "sdcard.h"
@@ -30,7 +28,7 @@
 #include "screens.h"
 #include "esp_timer.h"
 
-static const char *TAG = "ble_pokemon";
+static const char *TAG = "main";
 
 // Serial command buffer
 static char s_cmd_buf[32];
@@ -51,8 +49,8 @@ static void check_serial_commands(void)
                 if (strcmp(s_cmd_buf, "ss") == 0 || strcmp(s_cmd_buf, "screenshot") == 0) {
                     display_screenshot();
                 } else if (strcmp(s_cmd_buf, "clear") == 0 || strcmp(s_cmd_buf, "reset") == 0) {
-                    printf("Clearing all creatures...\n");
-                    creature_storage_clear();
+                    printf("Clearing Signal Farmer state...\n");
+                    sf_state_reset();
                     printf("Done! Restart device or refresh UI.\n");
                 } else if (strcmp(s_cmd_buf, "stats") == 0) {
                     ble_scan_stats_t stats;
@@ -101,7 +99,7 @@ static void check_serial_commands(void)
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "=== BLE Pokemon Collector ===");
+    ESP_LOGI(TAG, "=== Signal Farmer ===");
     ESP_LOGI(TAG, "Initializing...");
 
     // Initialize NVS (required for BLE)
@@ -140,9 +138,6 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing display...");
     display_init();
 
-    ESP_LOGI(TAG, "Initializing creature storage...");
-    creature_storage_init();
-
     // DEBUG: Clear Signal Farmer state before init
     ESP_LOGW(TAG, "DEBUG: Clearing Signal Farmer NVS on startup");
     {
@@ -165,16 +160,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Initializing Signal Farmer mechanics...");
     sf_mechanics_init();
 
-    // DEBUG: Clear creatures on startup for easier testing
-    ESP_LOGW(TAG, "DEBUG: Clearing creatures on startup");
-    creature_storage_clear();
-
     // DEBUG: Clear BLE log on startup
     ESP_LOGW(TAG, "DEBUG: Clearing BLE log on startup");
     ble_log_clear();
-
-    ESP_LOGI(TAG, "Initializing catch queue...");
-    catch_queue_init();
 
     ESP_LOGI(TAG, "Initializing fingerprint engine...");
     fingerprint_init();
@@ -223,7 +211,6 @@ void app_main(void)
 
     while (1) {
         display_update();
-        display_check_catch_queue();
 
         // Throttled Signal Farmer UI update (every 500ms)
         // Always update when on SF_MAIN to keep CPS/resources fresh
@@ -243,11 +230,6 @@ void app_main(void)
         uint32_t processed = ble_scanner_process_pending(5);
 
         check_serial_commands();
-
-        // Perform deferred creature saves (happens outside BLE processing to avoid heap exhaustion)
-        if (creature_storage_needs_save()) {
-            creature_storage_do_deferred_save();
-        }
 
         // Auto-save Signal Farmer state every 60 seconds (non-blocking)
         autosave_count++;

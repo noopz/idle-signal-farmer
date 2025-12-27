@@ -630,7 +630,7 @@ esp_err_t sf_state_add_discovery(const uint8_t hash[8], sf_rarity_t rarity) {
             // Already discovered, increment sightings
             s_game_state.discoveries[i].sightings++;
             unlock_state();
-            return ESP_OK;  // Not a new discovery
+            return ESP_ERR_NOT_FOUND;  // Already exists, not a new discovery
         }
     }
 
@@ -670,7 +670,7 @@ esp_err_t sf_state_add_discovery(const uint8_t hash[8], sf_rarity_t rarity) {
 
     unlock_state();
 
-    return ESP_ERR_NOT_FOUND;  // Signal new discovery
+    return ESP_OK;  // Success - new discovery added
 }
 
 // ============================================================================

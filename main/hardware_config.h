@@ -17,7 +17,7 @@
 
 #define LCD_WIDTH       240
 #define LCD_HEIGHT      320
-#define LCD_PIXEL_CLK   (80 * 1000 * 1000)  // 80MHz (matches demo for better quality)
+#define LCD_PIXEL_CLK   (40 * 1000 * 1000)  // 40MHz (reduced from 80MHz to improve BLE coexistence)
 
 // =============================================================================
 // Touch Controller (CST328 via DEDICATED I2C bus)

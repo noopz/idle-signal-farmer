@@ -10,9 +10,6 @@
 #include "lvgl.h"
 
 /* Shared state variables */
-uint8_t s_selected_creature_hash[8] = {0};
-lv_obj_t *s_list_content = NULL;
-creature_sort_t s_current_sort_mode = SORT_RECENT;
 
 /**
  * Animation callback for opacity changes

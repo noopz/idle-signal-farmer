@@ -1,7 +1,7 @@
 /**
  * Splash Screen Implementation
  *
- * Displays the initial splash screen with BLE Pokedex branding,
+ * Displays the initial splash screen with Signal Farmer branding,
  * version information, and scanning animation.
  */
 
@@ -21,21 +21,21 @@ lv_obj_t *create_splash_screen(void *data)
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
 
     // =========================================================================
-    // Main title - "BLE POKEDEX"
+    // Main title - "SIGNAL FARMER"
     // =========================================================================
     lv_obj_t *title = lv_label_create(screen);
-    lv_label_set_text(title, "BLE POKEDEX");
-    lv_obj_set_style_text_color(title, lv_color_hex(0x2196F3), 0);  // Blue color
+    lv_label_set_text(title, "SIGNAL FARMER");
+    lv_obj_set_style_text_color(title, lv_color_hex(0x00ff41), 0);  // Matrix green
     lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -60);
 
     // =========================================================================
-    // Subtitle - "Creature Collector"
+    // Subtitle - "Idle Signal Intelligence"
     // =========================================================================
     lv_obj_t *subtitle = lv_label_create(screen);
-    lv_label_set_text(subtitle, "Creature Collector");
-    lv_obj_set_style_text_color(subtitle, lv_color_hex(0x888888), 0);  // Gray
+    lv_label_set_text(subtitle, "Idle Signal Intelligence");
+    lv_obj_set_style_text_color(subtitle, lv_color_hex(0x00d4ff), 0);  // Cyan
     lv_obj_set_style_text_font(subtitle, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_align(subtitle, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(subtitle, LV_ALIGN_CENTER, 0, -20);
@@ -72,8 +72,8 @@ lv_obj_t *create_splash_screen(void *data)
     lv_obj_set_style_text_align(scanning_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(scanning_label, LV_ALIGN_CENTER, 0, 90);
 
-    // Note: The 2-second delay and transition to list view is handled in main.c
-    // via vTaskDelay(pdMS_TO_TICKS(2000)) followed by display_show_collection()
+    // Note: The 2-second delay and transition to Signal Farmer main screen
+    // is handled in main.c via vTaskDelay() followed by display_show_sf_main()
 
     return screen;
 }

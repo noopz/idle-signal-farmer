@@ -33,7 +33,7 @@ static const char *TAG = "sf_upgrades_ui";
 #define COLOR_SECONDARY  0x00d4ff  // Cyan (cycles)
 #define COLOR_GHOSTS     0xff00ff  // Magenta (ghosts)
 #define COLOR_UI_CHROME  0x1a1a2e  // Dark blue-gray (UI panels)
-#define COLOR_COMMON     0x888888  // Gray
+#define COLOR_COMMON     0xaaaaaa  // Gray (brighter for readability)
 #define COLOR_LOCKED     0x444444  // Dark gray (locked)
 #define COLOR_AVAILABLE  0x00d4ff  // Cyan (available)
 #define COLOR_OWNED      0x00ff41  // Green (owned)
@@ -240,11 +240,11 @@ static void deferred_refresh_timer_cb(lv_timer_t *timer)
             char buf[32];
             format_number(buf, sizeof(buf), state->resources.cycles);
             char text[48];
-            snprintf(text, sizeof(text), LV_SYMBOL_REFRESH "%s", buf);
+            snprintf(text, sizeof(text), LV_SYMBOL_REFRESH " %s", buf);
             lv_label_set_text(s_header_cycles_label, text);
 
             format_number(buf, sizeof(buf), state->resources.ghosts);
-            snprintf(text, sizeof(text), LV_SYMBOL_WIFI "%s", buf);
+            snprintf(text, sizeof(text), LV_SYMBOL_WIFI " %s", buf);
             lv_label_set_text(s_header_ghosts_label, text);
         }
 
@@ -488,6 +488,10 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     (void)data;
     ESP_LOGI(TAG, "Creating Signal Farmer upgrades screen");
 
+    // Reset category to ANTENNA when screen is created
+    // This ensures visual tab state matches internal state
+    s_current_category = UPGRADE_CAT_ANTENNA;
+
     // Initialize styles (only once)
     init_sf_upgrades_styles();
 
@@ -524,17 +528,19 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_add_style(title_label, &s_style_sf_upgrades_label_primary, 0);
     lv_obj_align(title_label, LV_ALIGN_LEFT_MID, 38, 0);
 
-    // Cycles counter
-    s_header_cycles_label = lv_label_create(header);
-    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH "0");
-    lv_obj_add_style(s_header_cycles_label, &s_style_sf_upgrades_label_secondary, 0);
-    lv_obj_align(s_header_cycles_label, LV_ALIGN_RIGHT_MID, -2, 0);
-
-    // Ghosts counter
+    // Ghosts counter (fixed position X=120)
     s_header_ghosts_label = lv_label_create(header);
-    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI "0");
-    lv_obj_add_style(s_header_ghosts_label, &s_style_sf_upgrades_label_ghosts, 0);
-    lv_obj_align_to(s_header_ghosts_label, s_header_cycles_label, LV_ALIGN_OUT_LEFT_MID, -8, 0);
+    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
+    lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
+    lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_header_ghosts_label, 120, 5);
+
+    // Cycles counter (fixed position X=175)
+    s_header_cycles_label = lv_label_create(header);
+    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
+    lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_header_cycles_label, 175, 5);
 
     // =========================================================================
     // CATEGORY TABS (35px)
@@ -648,13 +654,13 @@ void sf_upgrades_ui_refresh(void)
     // Cycles
     format_number(buf, sizeof(buf), state->resources.cycles);
     char cycles_text[48];
-    snprintf(cycles_text, sizeof(cycles_text), LV_SYMBOL_REFRESH "%s", buf);
+    snprintf(cycles_text, sizeof(cycles_text), LV_SYMBOL_REFRESH " %s", buf);
     lv_label_set_text(s_header_cycles_label, cycles_text);
 
     // Ghosts
     format_number(buf, sizeof(buf), state->resources.ghosts);
     char ghosts_text[48];
-    snprintf(ghosts_text, sizeof(ghosts_text), LV_SYMBOL_WIFI "%s", buf);
+    snprintf(ghosts_text, sizeof(ghosts_text), LV_SYMBOL_WIFI " %s", buf);
     lv_label_set_text(s_header_ghosts_label, ghosts_text);
 
     // Refresh upgrade list and stats

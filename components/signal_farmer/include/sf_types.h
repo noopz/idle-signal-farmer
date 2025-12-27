@@ -82,14 +82,21 @@ typedef struct {
 } sf_multipliers_t;
 
 // Discovery tracking
-// NOTE: Reduced from 512 to 128 to fit in NVS partition (24KB has ~4KB usable per blob)
-#define SF_MAX_DISCOVERIES 128  // Track up to 128 unique device hashes
+// NOTE: Reduced to 64 to fit in NVS partition (24KB has ~4KB usable per blob)
+// Each entry is ~75 bytes (hash=8, timestamps=8, strings=56, other=3)
+// At 64 entries: 64 * 75 = 4800 bytes, fits in NVS blob limit
+#define SF_MAX_DISCOVERIES 64  // Track up to 64 unique device hashes
 
 typedef struct {
     uint8_t hash[8];            // Device fingerprint hash
     uint32_t first_seen;        // Timestamp
     uint16_t sightings;         // Times seen
     sf_rarity_t rarity;         // Rarity when first discovered
+    // Display fields
+    char name[32];              // Device name (broadcast or generated)
+    char manufacturer[24];      // Manufacturer name string
+    uint16_t manufacturer_id;   // Manufacturer ID code
+    uint8_t device_type;        // Device type enum value
 } sf_discovery_t;
 
 // Complete game state (saved to NVS)

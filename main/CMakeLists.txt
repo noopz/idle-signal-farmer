@@ -4,8 +4,6 @@ idf_component_register(
     REQUIRES
         ble_scanner
         fingerprint
-        creature_storage
-        catch_queue
         display
         audio
         sdcard

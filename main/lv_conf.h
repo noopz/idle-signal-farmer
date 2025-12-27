@@ -46,7 +46,8 @@
  * ============================================================================= */
 
 /* Default display refresh period in milliseconds */
-#define LV_DEF_REFR_PERIOD 16  /* ~60 FPS */
+/* Reduced from 16ms (60 FPS) to reduce SPI conflicts with BLE DMA */
+#define LV_DEF_REFR_PERIOD 33  /* ~30 FPS */
 
 /* Horizontal and vertical resolution of the display */
 #define LV_HOR_RES_MAX 240
@@ -68,7 +69,7 @@
 #define LV_FONT_MONTSERRAT_12 1
 #define LV_FONT_MONTSERRAT_14 1
 #define LV_FONT_MONTSERRAT_16 1
-#define LV_FONT_MONTSERRAT_18 0
+#define LV_FONT_MONTSERRAT_18 1
 #define LV_FONT_MONTSERRAT_20 1
 #define LV_FONT_MONTSERRAT_22 0
 #define LV_FONT_MONTSERRAT_24 1

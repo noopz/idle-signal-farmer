@@ -123,34 +123,39 @@
 // =============================================================================
 
 // Cost scaling formula: base_cost * (cost_mult ^ level)
-#define SF_COST_MULTIPLIER          1.8f
+// Increased from 1.8 to 2.5 for steeper progression
+#define SF_COST_MULTIPLIER          2.5f
 
 // Antenna upgrade costs (cycles)
-#define SF_ANTENNA_BASE_COST        25
+// Increased from 25 to 150 (takes ~3-5 min to earn first upgrade)
+#define SF_ANTENNA_BASE_COST        150
 
 // Processor upgrade costs (cycles)
-#define SF_PROCESSOR_BASE_COST      40
+// Increased from 40 to 200
+#define SF_PROCESSOR_BASE_COST      200
 
 // Decoder upgrade costs (ghosts)
-#define SF_DECODER_BASE_COST_GHOSTS 3
+// Increased from 3 to 10
+#define SF_DECODER_BASE_COST_GHOSTS 10
 
 // =============================================================================
 // GHOST DROP RATES
 // =============================================================================
 
 // Base ghost drop chance by rarity (0.0 - 1.0)
+// Reduced drop rates to make ghosts more valuable
 #define SF_GHOST_CHANCE_COMMON      0.0f
-#define SF_GHOST_CHANCE_UNCOMMON    0.05f   // 5%
-#define SF_GHOST_CHANCE_RARE        0.20f   // 20%
-#define SF_GHOST_CHANCE_EPIC        0.50f   // 50%
+#define SF_GHOST_CHANCE_UNCOMMON    0.02f   // 2% (was 5%)
+#define SF_GHOST_CHANCE_RARE        0.10f   // 10% (was 20%)
+#define SF_GHOST_CHANCE_EPIC        0.35f   // 35% (was 50%)
 #define SF_GHOST_CHANCE_LEGENDARY   1.00f   // 100%
 
 // Ghosts dropped when successful
 #define SF_GHOSTS_COMMON            0
 #define SF_GHOSTS_UNCOMMON          1
-#define SF_GHOSTS_RARE              2
-#define SF_GHOSTS_EPIC              5
-#define SF_GHOSTS_LEGENDARY         20
+#define SF_GHOSTS_RARE              1       // was 2
+#define SF_GHOSTS_EPIC              3       // was 5
+#define SF_GHOSTS_LEGENDARY         10      // was 20
 
 // =============================================================================
 // STREAK BONUSES
@@ -182,9 +187,10 @@
 // TIER UNLOCK COSTS
 // =============================================================================
 
-#define SF_TIER2_UNLOCK_CYCLES      5000
-#define SF_TIER3_UNLOCK_CYCLES      50000
-#define SF_TIER4_UNLOCK_CYCLES      500000
+// Increased tier costs for longer progression
+#define SF_TIER2_UNLOCK_CYCLES      15000    // was 5000
+#define SF_TIER3_UNLOCK_CYCLES      150000   // was 50000
+#define SF_TIER4_UNLOCK_CYCLES      1500000  // was 500000
 
 // =============================================================================
 // DISPLAY / UI TUNING

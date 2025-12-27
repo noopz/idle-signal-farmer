@@ -21,26 +21,6 @@ esp_err_t display_init(void);
 void display_show_splash(void);
 
 /**
- * Show main collection screen
- */
-void display_show_collection(void);
-
-/**
- * Show creature detail screen
- */
-void display_show_creature_detail(const uint8_t hash[8]);
-
-/**
- * Show "creature caught" animation
- */
-void display_show_catch_animation(const char *name, uint8_t rarity);
-
-/**
- * Show statistics screen
- */
-void display_show_stats(void);
-
-/**
  * Show Signal Farmer main screen
  */
 void display_show_sf_main(void);
@@ -49,11 +29,6 @@ void display_show_sf_main(void);
  * Update display (call in main loop)
  */
 void display_update(void);
-
-/**
- * Check catch queue and show overlay if needed (call in main loop)
- */
-void display_check_catch_queue(void);
 
 /**
  * Update Signal Farmer UI (call when state changes)

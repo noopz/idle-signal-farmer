@@ -19,6 +19,12 @@ static uint32_t s_total_processed = 0;
 static uint32_t s_total_dropped = 0;
 static uint32_t s_last_second = 0;
 
+// Rolling window for signals (10 second window for UI display)
+#define SIGNAL_WINDOW_BUCKETS 10
+static uint32_t s_signal_buckets[SIGNAL_WINDOW_BUCKETS] = {0};
+static uint8_t s_signal_bucket_idx = 0;
+static uint32_t s_signal_bucket_time = 0;
+
 // Dedup tracking (simple ring buffer of recent devices)
 #define DEDUP_CACHE_SIZE 64
 
@@ -153,6 +159,16 @@ bool sf_try_process_signal(void) {
         s_processed_this_sec = 0;
         s_dropped_this_sec = 0;
         s_last_second = now;
+
+        // Advance rolling window bucket
+        if (s_signal_bucket_time == 0) {
+            s_signal_bucket_time = now;
+        }
+        if (now != s_signal_bucket_time) {
+            s_signal_bucket_idx = (s_signal_bucket_idx + 1) % SIGNAL_WINDOW_BUCKETS;
+            s_signal_buckets[s_signal_bucket_idx] = 0;
+            s_signal_bucket_time = now;
+        }
     }
 
     uint32_t capacity = sf_get_signal_capacity();
@@ -166,7 +182,20 @@ bool sf_try_process_signal(void) {
 
     s_processed_this_sec++;
     s_total_processed++;
+
+    // Track in rolling window
+    s_signal_buckets[s_signal_bucket_idx]++;
+
     return true;
+}
+
+// Get signals processed in last 10 seconds (rolling window)
+uint32_t sf_get_signals_in_window(void) {
+    uint32_t total = 0;
+    for (int i = 0; i < SIGNAL_WINDOW_BUCKETS; i++) {
+        total += s_signal_buckets[i];
+    }
+    return total;
 }
 
 void sf_get_signal_stats(sf_signal_stats_t *stats) {
@@ -198,8 +227,16 @@ void sf_reset_second_counters(void) {
 // =============================================================================
 
 uint32_t sf_get_dedup_window(void) {
-    // TODO: Tie to upgrade level when dedup upgrades are implemented
-    return SF_BASE_DEDUP_WINDOW_SEC;
+    // Start at base cooldown, reduce by 10s per decoder upgrade level
+    uint8_t decoder_level = sf_get_decoder_level();
+    int32_t window = SF_BASE_DEDUP_WINDOW_SEC - (decoder_level * SF_DEDUP_REDUCTION_PER_LVL);
+
+    // Clamp to minimum
+    if (window < SF_MIN_DEDUP_WINDOW_SEC) {
+        window = SF_MIN_DEDUP_WINDOW_SEC;
+    }
+
+    return (uint32_t)window;
 }
 
 bool sf_can_reward_device(const uint8_t hash[8]) {

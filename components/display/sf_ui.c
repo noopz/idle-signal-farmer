@@ -34,7 +34,7 @@ static const char *TAG = "sf_ui";
 #define COLOR_GHOSTS     0xff00ff  // Magenta (ghosts)
 #define COLOR_EXPLOITS   0xffd700  // Gold (exploits)
 #define COLOR_UI_CHROME  0x1a1a2e  // Dark blue-gray (UI panels)
-#define COLOR_COMMON     0x888888  // Gray
+#define COLOR_COMMON     0xaaaaaa  // Gray (brighter for readability)
 #define COLOR_UNCOMMON   0x00ff41  // Green
 #define COLOR_RARE       0x00d4ff  // Cyan
 #define COLOR_EPIC       0xff00ff  // Magenta
@@ -43,9 +43,9 @@ static const char *TAG = "sf_ui";
 // =============================================================================
 // LAYOUT CONSTANTS (320x240 portrait, rotated to 240x320)
 // =============================================================================
-#define HEADER_HEIGHT    30
+#define HEADER_HEIGHT    50
 #define NAV_BAR_HEIGHT   40
-#define SCANNER_HEIGHT   90
+#define SCANNER_HEIGHT   75
 #define FEED_HEIGHT      (LCD_HEIGHT - HEADER_HEIGHT - SCANNER_HEIGHT - NAV_BAR_HEIGHT)
 
 // =============================================================================
@@ -153,16 +153,16 @@ static uint32_t get_sf_rarity_color(sf_rarity_t rarity)
 }
 
 /**
- * Get rarity symbol
+ * Get rarity symbol - simple ASCII for clarity
  */
 static const char* get_rarity_symbol(sf_rarity_t rarity)
 {
     switch (rarity) {
-        case RARITY_COMMON:    return "!";
+        case RARITY_COMMON:    return ".";
         case RARITY_UNCOMMON:  return "+";
         case RARITY_RARE:      return "*";
-        case RARITY_EPIC:      return "#";
-        case RARITY_LEGENDARY: return "@";
+        case RARITY_EPIC:      return "!";
+        case RARITY_LEGENDARY: return "#";
         default:               return "?";
     }
 }
@@ -289,14 +289,7 @@ static void tiers_btn_cb(lv_event_t *e)
     }
 }
 
-static void prestige_btn_cb(lv_event_t *e)
-{
-    lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_CLICKED) {
-        ESP_LOGI(TAG, "PRESTIGE button clicked");
-        // TODO: Navigate to prestige screen
-    }
-}
+// Prestige feature removed for now - will be added in later tier
 
 // =============================================================================
 // VIRTUAL SCROLLING - FEED MANAGEMENT
@@ -333,8 +326,7 @@ static lv_obj_t *load_feed_item(lv_obj_t *parent, int32_t index)
     lv_label_set_text(label, entry_text);
     lv_obj_set_style_text_color(label, lv_color_hex(get_sf_rarity_color(entry->rarity)), 0);
     lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
-    lv_obj_set_size(label, LCD_WIDTH - 32, FEED_ENTRY_HEIGHT);
-    lv_obj_set_style_pad_ver(label, 6, 0);
+    lv_obj_set_width(label, lv_pct(100));
 
     return label;
 }
@@ -435,7 +427,7 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_add_event_cb(screen, screen_delete_cb, LV_EVENT_DELETE, NULL);
 
     // =========================================================================
-    // HEADER (30px) - Location and Resources
+    // HEADER (50px) - Two rows: Location on top, Resources below
     // =========================================================================
     lv_obj_t *header = lv_obj_create(screen);
     lv_obj_set_size(header, LCD_WIDTH, HEADER_HEIGHT);
@@ -444,98 +436,89 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_set_style_pad_all(header, 4, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Location name (left side)
+    // Row 1: Location name (left side, top row)
     s_location_label = lv_label_create(header);
     lv_label_set_text(s_location_label, "THE SQUAT");
     lv_obj_add_style(s_location_label, &s_style_sf_label_primary, 0);
-    lv_obj_align(s_location_label, LV_ALIGN_LEFT_MID, 2, 0);
+    lv_obj_set_pos(s_location_label, 4, 4);
 
-    // Resource counters (right side) - fixed positions to prevent overlap
-    // Ghosts (position X=120, middle of header)
+    // Row 2: Resource counters (bottom row, right-aligned)
+    // Ghosts - left side of resources row
     s_header_ghosts_label = lv_label_create(header);
-    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI "0");
+    lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
     lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_ghosts_label, 115, 5);
+    lv_obj_set_pos(s_header_ghosts_label, 4, 26);
 
-    // Cycles counter (rightmost, position X=175)
+    // Cycles counter - right side of resources row
     s_header_cycles_label = lv_label_create(header);
-    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH "0");
+    lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
     lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_cycles_label, 175, 5);
+    lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 26);
 
     // Exploits counter - hidden in header
     s_header_exploits_label = NULL;
 
     // =========================================================================
-    // SCANNER AREA (90px)
+    // SCANNER AREA (75px) - Clean 2-Row Layout
+    // Row 1: CPS (left) + activity (right)
+    // Row 2: Signal stats
     // =========================================================================
     lv_obj_t *scanner_area = lv_obj_create(screen);
     lv_obj_set_size(scanner_area, LCD_WIDTH, SCANNER_HEIGHT);
     lv_obj_align(scanner_area, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT);
-    lv_obj_set_style_bg_color(scanner_area, lv_color_hex(COLOR_BG), 0);
+    lv_obj_set_style_bg_color(scanner_area, lv_color_hex(COLOR_UI_CHROME), 0);
     lv_obj_set_style_bg_opa(scanner_area, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(scanner_area, 0, 0);
     lv_obj_set_style_radius(scanner_area, 0, 0);
-    lv_obj_set_style_pad_all(scanner_area, 8, 0);
+    lv_obj_set_style_pad_all(scanner_area, 0, 0);
     lv_obj_clear_flag(scanner_area, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Antenna icon (simple ASCII art)
-    s_antenna_icon = lv_label_create(scanner_area);
-    lv_label_set_text(s_antenna_icon,
-        " )))>\n"
-        " )))>");
-    lv_obj_add_style(s_antenna_icon, &s_style_sf_label_primary, 0);
-    lv_obj_align(s_antenna_icon, LV_ALIGN_LEFT_MID, 5, 0);
+    // === ROW 1: CPS (Y: 6) ===
+    s_cps_label = lv_label_create(scanner_area);
+    lv_label_set_text(s_cps_label, "+0.0" LV_SYMBOL_REFRESH "/s");
+    lv_obj_set_style_text_color(s_cps_label, lv_color_hex(COLOR_SECONDARY), 0);
+    lv_obj_set_style_text_font(s_cps_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_cps_label, 8, 6);
 
-    // Scan status label
-    s_scan_status_label = lv_label_create(scanner_area);
-    lv_label_set_text(s_scan_status_label, "IDLE");
-    lv_obj_add_style(s_scan_status_label, &s_style_sf_label_primary, 0);
-    lv_obj_align(s_scan_status_label, LV_ALIGN_TOP_LEFT, 60, 5);
-
-    // Signal activity display (replaces unused progress bar)
-    // Shows total signals detected with animated activity indicator
-    s_signal_count_label = lv_label_create(scanner_area);
-    lv_label_set_text(s_signal_count_label, "0 signals");
-    lv_obj_set_style_text_color(s_signal_count_label, lv_color_hex(COLOR_SECONDARY), 0);
-    lv_obj_set_style_text_font(s_signal_count_label, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_signal_count_label, LV_ALIGN_TOP_LEFT, 60, 22);
-
-    // Animated activity indicator (cycling bars)
+    // Activity indicator (right side) - simple wave animation
     s_signal_activity_label = lv_label_create(scanner_area);
-    lv_label_set_text(s_signal_activity_label, "[    ]");
+    lv_label_set_text(s_signal_activity_label, "   ");
     lv_obj_set_style_text_color(s_signal_activity_label, lv_color_hex(COLOR_PRIMARY), 0);
     lv_obj_set_style_text_font(s_signal_activity_label, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_signal_activity_label, LV_ALIGN_TOP_RIGHT, -8, 22);
+    lv_obj_align(s_signal_activity_label, LV_ALIGN_TOP_RIGHT, -8, 6);
 
-    // Mechanics stats label (RSSI threshold + capacity)
+    // === ROW 2: Signal stats (Y: 28) ===
+    s_signal_count_label = lv_label_create(scanner_area);
+    char metrics_buf[40];
+    snprintf(metrics_buf, sizeof(metrics_buf), "%dsig  %ddB  cap:%lu",
+             0, sf_get_rssi_threshold(), (unsigned long)sf_get_signal_capacity());
+    lv_label_set_text(s_signal_count_label, metrics_buf);
+    lv_obj_set_style_text_color(s_signal_count_label, lv_color_hex(COLOR_COMMON), 0);
+    lv_obj_set_style_text_font(s_signal_count_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_pos(s_signal_count_label, 8, 28);
+
+    // === ROW 3: Drop count (Y: 50, only if drops > 0) ===
     s_mechanics_stats_label = lv_label_create(scanner_area);
-    char stats_buf[48];
-    snprintf(stats_buf, sizeof(stats_buf), "RSSI %ddBm | Cap %lu/s",
-             sf_get_rssi_threshold(), (unsigned long)sf_get_signal_capacity());
-    lv_label_set_text(s_mechanics_stats_label, stats_buf);
-    lv_obj_set_style_text_color(s_mechanics_stats_label, lv_color_hex(COLOR_COMMON), 0);
+    lv_label_set_text(s_mechanics_stats_label, "");
+    lv_obj_set_style_text_color(s_mechanics_stats_label, lv_color_hex(0xff8800), 0);
     lv_obj_set_style_text_font(s_mechanics_stats_label, &lv_font_montserrat_14, 0);
-    lv_obj_align(s_mechanics_stats_label, LV_ALIGN_TOP_LEFT, 60, 40);
+    lv_obj_set_pos(s_mechanics_stats_label, 8, 50);
 
-    // Cycles per second label
-    s_cps_label = lv_label_create(scanner_area);
-    lv_label_set_text(s_cps_label, "+0.0" LV_SYMBOL_REFRESH "/sec");
-    lv_obj_add_style(s_cps_label, &s_style_sf_label_secondary, 0);
-    lv_obj_align(s_cps_label, LV_ALIGN_BOTTOM_LEFT, 60, -5);
+    // Remove unused labels
+    s_scan_status_label = NULL;
+    s_antenna_icon = NULL;
 
     // =========================================================================
     // RECENT CATCH FEED (scrollable list with virtual scrolling)
     // =========================================================================
     s_feed_container = lv_obj_create(screen);
-    lv_obj_set_size(s_feed_container, LCD_WIDTH - 16, FEED_HEIGHT);
+    lv_obj_set_size(s_feed_container, LCD_WIDTH, FEED_HEIGHT);
     lv_obj_align(s_feed_container, LV_ALIGN_TOP_MID, 0, HEADER_HEIGHT + SCANNER_HEIGHT);
-    lv_obj_set_style_bg_color(s_feed_container, lv_color_hex(COLOR_UI_CHROME), 0);
+    lv_obj_set_style_bg_color(s_feed_container, lv_color_hex(COLOR_BG), 0);
     lv_obj_set_style_bg_opa(s_feed_container, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(s_feed_container, 1, 0);
-    lv_obj_set_style_border_color(s_feed_container, lv_color_hex(COLOR_PRIMARY), 0);
+    lv_obj_set_style_border_width(s_feed_container, 0, 0);
     lv_obj_set_style_radius(s_feed_container, 4, 0);
     lv_obj_set_style_pad_all(s_feed_container, 4, 0);
     // Enable scrolling with virtual scroll - no scrollbar to reduce redraws
@@ -543,16 +526,16 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_set_scrollbar_mode(s_feed_container, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_event_cb(s_feed_container, feed_scroll_event_cb, LV_EVENT_SCROLL, NULL);
 
-    // Feed list (items will be added dynamically) - solid background to avoid blending
+    // Feed list (items will be added dynamically) - transparent, no extra padding
     s_feed_list = lv_obj_create(s_feed_container);
-    lv_obj_set_size(s_feed_list, LCD_WIDTH - 24, LV_SIZE_CONTENT);
+    lv_obj_set_size(s_feed_list, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_align(s_feed_list, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_style_bg_color(s_feed_list, lv_color_hex(COLOR_UI_CHROME), 0);
-    lv_obj_set_style_bg_opa(s_feed_list, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_opa(s_feed_list, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_feed_list, 0, 0);
-    lv_obj_set_style_pad_all(s_feed_list, 2, 0);
+    lv_obj_set_style_pad_all(s_feed_list, 0, 0);
     lv_obj_set_flex_flow(s_feed_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s_feed_list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(s_feed_list, 2, 0);  // Small gap between items
     lv_obj_clear_flag(s_feed_list, LV_OBJ_FLAG_SCROLLABLE);
 
     // Load initial feed items (only visible count to minimize initial draw)
@@ -574,19 +557,18 @@ lv_obj_t *create_sf_main_screen(void *data)
     lv_obj_set_style_pad_all(nav_bar, 3, 0);
     lv_obj_clear_flag(nav_bar, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Create 4 navigation buttons
-    const char *btn_labels[] = {"UPGR", "STATS", "TIERS", "PRES"};
+    // Create 3 navigation buttons (wider, centered)
+    const char *btn_labels[] = {"UPGR", "TIERS", "STATS"};
     void (*btn_callbacks[])(lv_event_t*) = {
         upgrades_btn_cb,
-        stats_btn_cb,
         tiers_btn_cb,
-        prestige_btn_cb
+        stats_btn_cb
     };
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         lv_obj_t *btn = lv_button_create(nav_bar);
-        lv_obj_set_size(btn, 56, 32);
-        lv_obj_set_pos(btn, 2 + (i * 59), 2);
+        lv_obj_set_size(btn, 72, 32);  // Wider buttons
+        lv_obj_set_pos(btn, 6 + (i * 76), 2);
         lv_obj_add_style(btn, &s_style_sf_button, 0);
         lv_obj_add_event_cb(btn, btn_callbacks[i], LV_EVENT_CLICKED, NULL);
 
@@ -632,13 +614,15 @@ void sf_ui_update(void)
     // Update resource counters ONLY if values changed
     char buf[32];
 
-    // Cycles - only update if changed
+    // Cycles - only update if changed (right-aligned, needs realign after text change)
     if (state->resources.cycles != s_last_cycles) {
         s_last_cycles = state->resources.cycles;
         format_number(buf, sizeof(buf), state->resources.cycles);
         char cycles_text[48];
         snprintf(cycles_text, sizeof(cycles_text), LV_SYMBOL_REFRESH " %s", buf);
         lv_label_set_text(s_header_cycles_label, cycles_text);
+        // Realign after text change since it's right-aligned
+        lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 26);
     }
 
     // Ghosts - only update if changed
@@ -666,71 +650,59 @@ void sf_ui_update(void)
         sf_ui_set_cps(cps);
     }
 
-    // Update signal activity display
+    // Update combined metrics row: ")))> XXsig | -XXdB | X/s"
     if (s_signal_count_label != NULL) {
-        static uint32_t s_last_signal_count = 0;
-        ble_scan_stats_t stats;
-        ble_scanner_get_stats(&stats);
+        static uint32_t s_last_signal_count = UINT32_MAX;
+        static int8_t s_last_rssi = 0;
+        static uint32_t s_last_capacity = 0;
 
-        // Update signal count if changed
-        if (stats.total_advertisements != s_last_signal_count) {
-            s_last_signal_count = stats.total_advertisements;
-            char count_text[32];
-            if (stats.total_advertisements >= 1000000) {
-                snprintf(count_text, sizeof(count_text), "%.1fM signals", stats.total_advertisements / 1000000.0f);
-            } else if (stats.total_advertisements >= 1000) {
-                snprintf(count_text, sizeof(count_text), "%.1fK signals", stats.total_advertisements / 1000.0f);
-            } else {
-                snprintf(count_text, sizeof(count_text), "%lu signals", (unsigned long)stats.total_advertisements);
-            }
-            lv_label_set_text(s_signal_count_label, count_text);
+        uint32_t signals_10s = sf_get_signals_in_window();
+        int8_t rssi = sf_get_rssi_threshold();
+        uint32_t capacity = sf_get_signal_capacity();
 
-            // Animate activity indicator on new signals (scanning wave effect)
+        // Update if any value changed
+        if (signals_10s != s_last_signal_count || rssi != s_last_rssi || capacity != s_last_capacity) {
+            s_last_signal_count = signals_10s;
+            s_last_rssi = rssi;
+            s_last_capacity = capacity;
+
+            char metrics_text[40];
+            snprintf(metrics_text, sizeof(metrics_text), "%lusig  %ddB  cap:%lu",
+                     (unsigned long)signals_10s, rssi, (unsigned long)capacity);
+            lv_label_set_text(s_signal_count_label, metrics_text);
+
+            // Animate activity indicator on signal count change
             if (s_signal_activity_label != NULL) {
                 static const char *activity_frames[] = {
-                    "[>   ]",
-                    "[>>  ]",
-                    "[>>> ]",
-                    "[>>>>]",
-                    "[ >>>]",
-                    "[  >>]",
-                    "[   >]",
-                    "[    ]",
+                    ")))",
+                    " ))",
+                    "  )",
+                    "   ",
                 };
-                s_activity_frame = (s_activity_frame + 1) % 8;
+                s_activity_frame = (s_activity_frame + 1) % 4;
                 lv_label_set_text(s_signal_activity_label, activity_frames[s_activity_frame]);
             }
         }
     }
 
-    // Update mechanics stats display (RSSI threshold + capacity + dropped)
+    // Update drop warning (Row 3, only shown when drops > 0)
     if (s_mechanics_stats_label != NULL) {
-        static int8_t s_last_rssi = 0;
-        static uint32_t s_last_capacity = 0;
         static uint32_t s_last_dropped = 0;
-
-        int8_t rssi = sf_get_rssi_threshold();
-        uint32_t capacity = sf_get_signal_capacity();
 
         sf_signal_stats_t sig_stats;
         sf_get_signal_stats(&sig_stats);
 
-        // Only update if values changed
-        if (rssi != s_last_rssi || capacity != s_last_capacity ||
-            sig_stats.total_dropped != s_last_dropped) {
-            s_last_rssi = rssi;
-            s_last_capacity = capacity;
+        if (sig_stats.total_dropped != s_last_dropped) {
             s_last_dropped = sig_stats.total_dropped;
 
-            char mech_text[64];
             if (sig_stats.total_dropped > 0) {
-                snprintf(mech_text, sizeof(mech_text), "RSSI %ddB | %lu/s | -%lu drop",
-                         rssi, (unsigned long)capacity, (unsigned long)sig_stats.total_dropped);
+                char warn_text[24];
+                snprintf(warn_text, sizeof(warn_text), "dropped: %lu",
+                         (unsigned long)sig_stats.total_dropped);
+                lv_label_set_text(s_mechanics_stats_label, warn_text);
             } else {
-                snprintf(mech_text, sizeof(mech_text), "RSSI %ddBm | Cap %lu/s",
-                         rssi, (unsigned long)capacity);
+                lv_label_set_text(s_mechanics_stats_label, "");
             }
-            lv_label_set_text(s_mechanics_stats_label, mech_text);
         }
     }
 
@@ -812,19 +784,8 @@ void sf_ui_add_catch(const char *device_name, const sf_reward_t *reward)
 
 void sf_ui_set_scanning(bool scanning)
 {
-    if (s_scan_status_label == NULL) {
-        return;
-    }
-
+    // Scanning status removed from UI - activity indicator shows this instead
     s_scanning = scanning;
-
-    if (scanning) {
-        lv_label_set_text(s_scan_status_label, "SCANNING...");
-        lv_obj_set_style_text_color(s_scan_status_label, lv_color_hex(COLOR_PRIMARY), 0);
-    } else {
-        lv_label_set_text(s_scan_status_label, "IDLE");
-        lv_obj_set_style_text_color(s_scan_status_label, lv_color_hex(COLOR_COMMON), 0);
-    }
 }
 
 void sf_ui_set_cps(float cps)
@@ -834,6 +795,11 @@ void sf_ui_set_cps(float cps)
     }
 
     char cps_text[32];
-    snprintf(cps_text, sizeof(cps_text), "+%.1f" LV_SYMBOL_REFRESH "/sec", cps);
+    // Compact format for hero display
+    if (cps >= 1000.0f) {
+        snprintf(cps_text, sizeof(cps_text), "+%.1fK" LV_SYMBOL_REFRESH "/s", cps / 1000.0f);
+    } else {
+        snprintf(cps_text, sizeof(cps_text), "+%.1f" LV_SYMBOL_REFRESH "/s", cps);
+    }
     lv_label_set_text(s_cps_label, cps_text);
 }

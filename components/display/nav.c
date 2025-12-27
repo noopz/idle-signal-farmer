@@ -35,12 +35,6 @@ static lv_obj_t *(*get_screen_creator(screen_type_t screen))(void *)
     switch (screen) {
         case SCREEN_SPLASH:
             return create_splash_screen;
-        case SCREEN_LIST:
-            return create_list_screen;
-        case SCREEN_DETAIL:
-            return create_detail_screen;
-        case SCREEN_STATS:
-            return create_stats_screen;
         case SCREEN_SF_MAIN:
             return create_sf_main_screen;
         case SCREEN_SF_UPGRADES:
@@ -58,9 +52,6 @@ static const char *get_screen_name(screen_type_t screen)
 {
     switch (screen) {
         case SCREEN_SPLASH: return "SPLASH";
-        case SCREEN_LIST: return "LIST";
-        case SCREEN_DETAIL: return "DETAIL";
-        case SCREEN_STATS: return "STATS";
         case SCREEN_SF_MAIN: return "SF_MAIN";
         case SCREEN_SF_UPGRADES: return "SF_UPGRADES";
         default: return "UNKNOWN";

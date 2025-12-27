@@ -153,13 +153,27 @@ static void process_raw_event(const raw_scan_event_t *raw)
 {
     uint8_t event_type = raw->event_type;
 
-    // Filter non-connectable advertisements:
-    // - NONCONN_IND (0x03): Non-connectable, non-scannable (basic beacons)
-    // - SCAN_IND (0x02): Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
-    // We only want ADV_IND (0x00) which are truly connectable devices
+    // Non-connectable beacons (NONCONN_IND, SCAN_IND) - process directly
+    // These are constant ambient signals that earn cycles in Signal Farmer
     if (event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
         event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
-        s_stats.filtered_beacons++;
+        s_stats.filtered_beacons++;  // Track beacon count
+
+        // Process beacon directly (no SCAN_RSP to wait for)
+        ble_scan_result_t result = {0};
+        memcpy(result.addr, raw->addr, 6);
+        result.addr_type = raw->addr_type;
+        result.rssi = raw->rssi;
+        result.event_type = event_type;
+        result.timestamp_us = raw->timestamp_us;
+        memcpy(result.adv_data, raw->data, raw->data_len);
+        result.adv_data_len = raw->data_len;
+
+        fingerprint_process_scan(&result);
+
+        if (s_callback) {
+            s_callback(&result);
+        }
         return;
     }
 
@@ -283,13 +297,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_DISC: {
             s_stats.total_advertisements++;
 
-            // Quick filter for beacons (don't even put in ring buffer)
-            // NONCONN_IND: Non-connectable beacons
-            // SCAN_IND: Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
+            // Track beacon count but don't filter - Signal Farmer needs them for CPS
             if (event->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
                 event->disc.event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
-                s_stats.filtered_beacons++;
-                break;
+                s_stats.filtered_beacons++;  // Rename: now just a counter, not filtered
             }
 
             // Just copy to ring buffer - NO heavy processing here!
@@ -312,13 +323,10 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         case BLE_GAP_EVENT_EXT_DISC: {
             s_stats.total_advertisements++;
 
-            // Quick filter for beacons (non-connectable)
-            // NONCONN_IND: Non-connectable beacons
-            // SCAN_IND: Scannable but NOT connectable (Apple FindMy, AirTags, etc.)
+            // Track beacon count but don't filter - Signal Farmer needs them for CPS
             if (event->ext_disc.legacy_event_type == BLE_HCI_ADV_RPT_EVTYPE_NONCONN_IND ||
                 event->ext_disc.legacy_event_type == BLE_HCI_ADV_RPT_EVTYPE_SCAN_IND) {
-                s_stats.filtered_beacons++;
-                break;
+                s_stats.filtered_beacons++;  // Rename: now just a counter, not filtered
             }
 
             // Just copy to ring buffer - NO heavy processing here!

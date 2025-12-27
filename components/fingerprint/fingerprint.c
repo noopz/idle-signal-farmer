@@ -5,11 +5,11 @@
  */
 
 #include "fingerprint.h"
-#include "creature_storage.h"
 #include "ble_log.h"
 #include "sf_rewards.h"
 #include "sf_state.h"
 #include "sf_mechanics.h"
+#include "sf_ui.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -22,35 +22,6 @@ static const char *TAG = "fingerprint";
 
 // Last processed fingerprint
 static device_fingerprint_t s_last_fingerprint;
-
-// Recently seen hashes cache (to avoid processing same device repeatedly)
-#define RECENT_CACHE_SIZE 64
-static uint8_t s_recent_hashes[RECENT_CACHE_SIZE][8];
-static uint8_t s_recent_index = 0;
-static bool s_recent_initialized = false;
-
-// Check if hash was seen recently
-static bool is_recently_seen(const uint8_t hash[8])
-{
-    if (!s_recent_initialized) {
-        memset(s_recent_hashes, 0, sizeof(s_recent_hashes));
-        s_recent_initialized = true;
-    }
-
-    for (int i = 0; i < RECENT_CACHE_SIZE; i++) {
-        if (memcmp(s_recent_hashes[i], hash, 8) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Add hash to recently seen cache
-static void mark_recently_seen(const uint8_t hash[8])
-{
-    memcpy(s_recent_hashes[s_recent_index], hash, 8);
-    s_recent_index = (s_recent_index + 1) % RECENT_CACHE_SIZE;
-}
 
 // BLE Advertising Data Types (from Bluetooth Assigned Numbers)
 #define AD_TYPE_FLAGS                   0x01
@@ -282,12 +253,13 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         parse_adv_data(scan->scan_rsp_data, scan->scan_rsp_len, &features);
     }
 
-    // Filter out Apple continuity beacons that are pure noise
-    // Keep: 0x07 (AirPods), 0x10 (Nearby Info with auth tag), named devices
+    // Check if this is a noisy Apple continuity beacon
+    // These still earn cycles but don't appear in the feed
+    bool is_filtered_beacon = false;
     if (features.manufacturer_id == 0x004C && features.manufacturer_data_len >= 1) {
         uint8_t msg_type = features.manufacturer_data[0];
 
-        // Allow through:
+        // Allow through to feed:
         // - Type 0x07 (AirPods/Beats in pairing mode)
         // - Type 0x10 (Nearby Info) with 8+ bytes (has auth tag for stable fingerprint)
         // - Any device with a name
@@ -296,8 +268,8 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         bool has_name = (features.device_name[0] != '\0');
 
         if (!is_airpods && !nearby_with_auth && !has_name) {
-            // Filter: FindMy, Handoff, short Nearby Info, other beacons without names
-            return false;
+            // Mark as filtered beacon - will earn cycles but not appear in feed
+            is_filtered_beacon = true;
         }
     }
 
@@ -321,17 +293,6 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         features.manufacturer_data_len
     );
 
-    // Quick check: skip if we've seen this hash recently (reduces CPU load)
-    if (is_recently_seen(hash)) {
-        return false;  // Already processed recently
-    }
-
-    // Mark as seen immediately to prevent duplicate processing
-    mark_recently_seen(hash);
-
-    // Check if this is a new creature (not in persistent storage)
-    bool is_new = !creature_storage_exists(hash);
-
     // Update last fingerprint
     memcpy(s_last_fingerprint.hash, hash, 8);
     s_last_fingerprint.features = features;
@@ -346,46 +307,44 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
     if (confidence > 100) confidence = 100;
     s_last_fingerprint.confidence = confidence;
 
-    if (is_new) {
-        ESP_LOGI(TAG, "New creature! Hash: %02X%02X%02X%02X... Name: '%s' Mfr: 0x%04X Conf: %d%%",
-                 hash[0], hash[1], hash[2], hash[3],
-                 features.device_name[0] ? features.device_name : "(none)",
-                 features.manufacturer_id,
-                 confidence);
-        // Debug: log what went into the hash
-        ESP_LOGI(TAG, "  OUI: %02X:%02X:%02X, MfrData[%d], UUIDs16: %d, UUIDs128: %d, App: 0x%04X",
-                 features.oui[0], features.oui[1], features.oui[2],
-                 features.manufacturer_data_len,
-                 features.service_uuids_16_count,
-                 features.service_uuids_128_count,
-                 features.appearance);
-        // Hex dump of manufacturer data for analysis
-        if (features.manufacturer_data_len > 0) {
-            char hex[65];  // 32 bytes * 2 + 1
-            int len = (features.manufacturer_data_len > 32) ? 32 : features.manufacturer_data_len;
-            for (int i = 0; i < len; i++) {
-                sprintf(&hex[i*2], "%02X", features.manufacturer_data[i]);
-            }
-            ESP_LOGI(TAG, "  MfrHex: %s", hex);
+    // CORE IDLE GAME LOOP: Every processed signal earns cycles
+    // This creates constant CPS from the ambient BLE environment
+    sf_reward_t reward;
+
+    if (is_filtered_beacon) {
+        // Filtered beacons get minimal reward (no feed entry, no discovery tracking)
+        // This provides constant background CPS from ambient signals
+        reward.cycles = 1;  // Base beacon reward
+        reward.ghosts = 0;
+        reward.exploits = 0;
+        reward.rarity = RARITY_COMMON;
+        reward.proximity_mult = 1.0f;
+    } else {
+        // Full reward calculation for real devices
+        reward = sf_calculate_reward(&s_last_fingerprint, scan->rssi);
+
+        // Record discovery (this also checks if it's new)
+        esp_err_t discovery_ret = sf_state_add_discovery(hash, reward.rarity);
+        bool is_new = (discovery_ret == ESP_OK);
+
+        if (is_new) {
+            ESP_LOGI(TAG, "New discovery! Hash: %02X%02X%02X%02X... Name: '%s' Mfr: 0x%04X Conf: %d%%",
+                     hash[0], hash[1], hash[2], hash[3],
+                     features.device_name[0] ? features.device_name : "(none)",
+                     features.manufacturer_id,
+                     confidence);
+
+            // Add to Signal Farmer UI catch feed (only for new discoveries)
+            const char *display_name = features.device_name[0] ? features.device_name :
+                                       fingerprint_get_device_type(&s_last_fingerprint);
+            sf_ui_add_catch(display_name, &reward);
         }
-
-        // Store the new creature
-        creature_storage_add(&s_last_fingerprint);
-
-        // Signal Farmer integration: calculate and award reward
-        sf_reward_t reward = sf_calculate_reward(&s_last_fingerprint, scan->rssi);
-
-        // Apply reward to game state (also tracks CPS)
-        sf_apply_reward(&reward);
-
-        // Record discovery for statistics
-        sf_state_add_discovery(hash, reward.rarity);
-
-        // Note: UI update (sf_ui_add_catch) is handled in display/nav.c
-        // when processing the catch queue to avoid circular dependencies
     }
 
-    return is_new;
+    // Apply reward (all signals that passed RSSI+capacity checks earn cycles)
+    sf_apply_reward(&reward);
+
+    return true;  // Signal was processed
 }
 
 const device_fingerprint_t* fingerprint_get_last(void)
