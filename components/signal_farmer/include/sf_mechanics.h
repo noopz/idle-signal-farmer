@@ -29,9 +29,9 @@ uint8_t sf_get_antenna_level(void);
 uint8_t sf_get_processor_level(void);
 
 /**
- * Get current decoder upgrade level
+ * Get current storage upgrade level
  */
-uint8_t sf_get_decoder_level(void);
+uint8_t sf_get_storage_level(void);
 
 // =============================================================================
 // RSSI THRESHOLD (Range)
@@ -52,6 +52,18 @@ int8_t sf_get_rssi_threshold(void);
  * @return true if signal is strong enough to detect
  */
 bool sf_is_signal_in_range(int8_t rssi);
+
+// =============================================================================
+// TIER CYCLE MULTIPLIER
+// =============================================================================
+
+/**
+ * Get the cycle multiplier for the current tier.
+ * Late-game tiers (7-8) provide processing speed bonuses.
+ *
+ * @return Multiplier (1.0 = no bonus, 1.25 = Tier 7, 1.5 = Tier 8)
+ */
+float sf_get_tier_cycle_multiplier(void);
 
 // =============================================================================
 // SIGNAL CAPACITY (Throughput)

@@ -8,6 +8,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -78,6 +79,48 @@ static void check_serial_commands(void)
                     printf("File size:  %u bytes\n", (unsigned)log_size);
                     printf("Entries:    %lu\n", (unsigned long)log_entries);
                     printf("Enabled:    %s\n\n", ble_log_is_enabled() ? "yes" : "no");
+                } else if (strncmp(s_cmd_buf, "sf_cycles ", 10) == 0) {
+                    // Add cycles for testing
+                    uint64_t amount = strtoull(s_cmd_buf + 10, NULL, 10);
+                    sf_resources_t add = {.cycles = amount, .ghosts = 0, .exploits = 0, .cred = 0};
+                    sf_state_add_resources(&add);
+                    sf_state_save();
+                    printf("Added %llu cycles\n", (unsigned long long)amount);
+                    if (nav_get_current_screen() == SCREEN_SF_MAIN) {
+                        display_sf_update();
+                    }
+                } else if (strncmp(s_cmd_buf, "sf_ghosts ", 10) == 0) {
+                    // Add ghosts for testing
+                    uint32_t amount = strtoul(s_cmd_buf + 10, NULL, 10);
+                    sf_resources_t add = {.cycles = 0, .ghosts = amount, .exploits = 0, .cred = 0};
+                    sf_state_add_resources(&add);
+                    sf_state_save();
+                    printf("Added %lu ghosts\n", (unsigned long)amount);
+                    if (nav_get_current_screen() == SCREEN_SF_MAIN) {
+                        display_sf_update();
+                    }
+                } else if (strncmp(s_cmd_buf, "sf_tier ", 8) == 0) {
+                    // Unlock and switch to a tier directly
+                    uint8_t tier = (uint8_t)strtoul(s_cmd_buf + 8, NULL, 10);
+                    if (tier >= SF_MAX_TIERS) {
+                        printf("Invalid tier %d (max: %d)\n", tier, SF_MAX_TIERS - 1);
+                    } else {
+                        sf_state_unlock_tier(tier);
+                        sf_state_set_current_tier(tier);
+                        sf_state_save();
+                        printf("Unlocked and switched to tier %d\n", tier);
+                        if (nav_get_current_screen() == SCREEN_SF_MAIN) {
+                            display_sf_update();
+                        }
+                    }
+                } else if (strcmp(s_cmd_buf, "sf_reset") == 0) {
+                    // Reset Signal Farmer progression
+                    printf("Resetting Signal Farmer progression...\n");
+                    sf_state_reset();
+                    printf("Done! UI will refresh automatically.\n");
+                    if (nav_get_current_screen() == SCREEN_SF_MAIN) {
+                        display_sf_update();
+                    }
                 } else if (strcmp(s_cmd_buf, "help") == 0) {
                     printf("\nCommands:\n");
                     printf("  ss, screenshot - Capture screenshot\n");
@@ -86,6 +129,11 @@ static void check_serial_commands(void)
                     printf("  log, dump      - Dump BLE scan log to console\n");
                     printf("  logclear       - Clear BLE scan log\n");
                     printf("  logstats       - Show BLE log file stats\n");
+                    printf("\nSignal Farmer Debug:\n");
+                    printf("  sf_cycles <n>  - Add cycles\n");
+                    printf("  sf_ghosts <n>  - Add ghosts\n");
+                    printf("  sf_tier <n>    - Unlock and switch to tier\n");
+                    printf("  sf_reset       - Reset progression\n");
                     printf("  help           - Show this help\n\n");
                 }
 

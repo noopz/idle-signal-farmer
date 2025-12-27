@@ -46,12 +46,14 @@ static void flush_buffer(void)
 
 esp_err_t ble_log_init(void)
 {
+    ESP_LOGI(TAG, "ble_log_init: checking storage...");
     if (!storage_is_available()) {
         ESP_LOGW(TAG, "Storage not available, BLE logging disabled");
         return ESP_ERR_NOT_FOUND;
     }
 
     // Create mutex
+    ESP_LOGI(TAG, "ble_log_init: creating mutex...");
     s_mutex = xSemaphoreCreateMutex();
     if (!s_mutex) {
         ESP_LOGE(TAG, "Failed to create mutex");
@@ -62,24 +64,23 @@ esp_err_t ble_log_init(void)
     const char *base = storage_get_path();
     snprintf(s_log_path, sizeof(s_log_path), "%s%s", base, BLE_LOG_FILE);
 
-    // Check existing file size
-    struct stat st;
-    if (stat(s_log_path, &st) == 0) {
-        s_current_size = st.st_size;
-        ESP_LOGI(TAG, "Existing log file: %u bytes", (unsigned)s_current_size);
+    // Delete any existing log file first (faster than truncating on SPIFFS)
+    ESP_LOGI(TAG, "ble_log_init: removing old log...");
+    remove(s_log_path);
 
-        if (s_current_size >= BLE_LOG_MAX_SIZE) {
-            s_full = true;
-            ESP_LOGW(TAG, "Log file full! Use 'logclear' to reset.");
-        }
-    }
-
-    // Open log file (append mode)
-    s_log_file = fopen(s_log_path, "a");
+    // Open log file (write mode - clear on each boot for fresh data)
+    ESP_LOGI(TAG, "ble_log_init: opening %s...", s_log_path);
+    s_log_file = fopen(s_log_path, "w");
     if (!s_log_file) {
         ESP_LOGE(TAG, "Failed to open log file: %s", s_log_path);
         return ESP_FAIL;
     }
+
+    // Reset state for fresh session
+    s_current_size = 0;
+    s_entry_count = 0;
+    s_buffer_pos = 0;
+    s_full = false;
 
     // Write session header
     fprintf(s_log_file, "\n# === New session started at %lld ms ===\n",

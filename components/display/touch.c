@@ -166,78 +166,92 @@ static esp_err_t cst328_read_touch(touch_point_t *point, uint8_t *num_points)
 }
 
 /**
- * LVGL touch input read callback with polling fallback
+ * LVGL touch input read callback
+ *
+ * Always polls the hardware on every callback for reliable touch detection.
+ * The CST328 I2C read is fast (~100-200µs) so polling is not a bottleneck.
+ * Previous throttling logic caused missed touches due to timing edge cases.
+ *
+ * Release debouncing: CST328 can briefly report 0 points during a continuous
+ * touch (especially during movement). We require several consecutive "no touch"
+ * readings before actually releasing.
  */
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     static touch_point_t last_point = {0};
     static bool last_pressed = false;
-    static uint32_t last_poll_time = 0;
     static uint32_t touch_count = 0;
+    static uint8_t release_debounce = 0;
+
+    // Number of consecutive "no touch" readings required before releasing
+    // At 10ms polling, 5 readings = 50ms debounce
+    #define RELEASE_DEBOUNCE_COUNT 5
 
     touch_point_t point;
     uint8_t num_points = 0;
 
-    uint32_t current_time = xTaskGetTickCount() * portTICK_PERIOD_MS;
+    // Clear interrupt flag (if set)
+    s_touch_irq_pending = false;
 
-    // Poll every 20ms as fallback in case interrupt isn't working
-    // Also poll when interrupt is pending or when we were pressed
-    bool should_poll = s_touch_irq_pending ||
-                       last_pressed ||
-                       (current_time - last_poll_time) > 20;
+    // Always poll hardware for reliable touch detection
+    esp_err_t ret = cst328_read_touch(&point, &num_points);
 
-    if (should_poll) {
-        last_poll_time = current_time;
-        s_touch_irq_pending = false;
-
-        esp_err_t ret = cst328_read_touch(&point, &num_points);
-
-        if (ret == ESP_OK && num_points > 0) {
-            // Validate coordinates are within display bounds
-            if (point.x >= LCD_WIDTH || point.y >= LCD_HEIGHT) {
-                ESP_LOGW(TAG, "Touch out of bounds: x=%d, y=%d (max %dx%d)",
-                         point.x, point.y, LCD_WIDTH, LCD_HEIGHT);
+    if (ret == ESP_OK && num_points > 0) {
+        // Validate coordinates are within display bounds
+        if (point.x >= LCD_WIDTH || point.y >= LCD_HEIGHT) {
+            ESP_LOGW(TAG, "Touch out of bounds: x=%d, y=%d (max %dx%d)",
+                     point.x, point.y, LCD_WIDTH, LCD_HEIGHT);
+            // Don't release immediately - could be noise
+            release_debounce++;
+            if (release_debounce >= RELEASE_DEBOUNCE_COUNT) {
                 data->state = LV_INDEV_STATE_RELEASED;
-                data->point.x = last_point.x;
-                data->point.y = last_point.y;
                 last_pressed = false;
-                return;
+            } else {
+                data->state = LV_INDEV_STATE_PRESSED;
             }
+            data->point.x = last_point.x;
+            data->point.y = last_point.y;
+            return;
+        }
 
-            // Touch is pressed
-            // No mirror needed - touch coordinates already align with MADCTL=0x40 display
-            data->state = LV_INDEV_STATE_PRESSED;
-            data->point.x = point.x;
-            data->point.y = point.y;
+        // Valid touch detected - reset debounce counter
+        release_debounce = 0;
 
-            // Log touch events with full detail
-            if (!last_pressed) {
-                ESP_LOGI(TAG, "TOUCH DOWN: lvgl_x=%d, lvgl_y=%d",
-                         (int)data->point.x, (int)data->point.y);
-            } else if (touch_count % 10 == 0) {
-                ESP_LOGI(TAG, "TOUCH MOVE: lvgl_x=%d, lvgl_y=%d", (int)data->point.x, (int)data->point.y);
-            }
+        // Touch is pressed
+        data->state = LV_INDEV_STATE_PRESSED;
+        data->point.x = point.x;
+        data->point.y = point.y;
 
-            // Store coordinates
-            last_point.x = point.x;
-            last_point.y = point.y;
-            last_pressed = true;
-            touch_count++;
-        } else {
-            // No touch detected
+        // Log touch events
+        if (!last_pressed) {
+            ESP_LOGI(TAG, "TOUCH DOWN: lvgl_x=%d, lvgl_y=%d",
+                     (int)data->point.x, (int)data->point.y);
+        } else if (touch_count % 10 == 0) {
+            ESP_LOGI(TAG, "TOUCH MOVE: lvgl_x=%d, lvgl_y=%d", (int)data->point.x, (int)data->point.y);
+        }
+
+        // Store coordinates
+        last_point.x = point.x;
+        last_point.y = point.y;
+        last_pressed = true;
+        touch_count++;
+    } else {
+        // No touch detected - apply debouncing
+        release_debounce++;
+
+        if (release_debounce >= RELEASE_DEBOUNCE_COUNT) {
+            // Confirmed release after debounce period
             if (last_pressed) {
                 ESP_LOGI(TAG, "TOUCH UP: lvgl_x=%d, lvgl_y=%d", (int)last_point.x, (int)last_point.y);
                 touch_count = 0;
             }
-
             data->state = LV_INDEV_STATE_RELEASED;
-            data->point.x = last_point.x;
-            data->point.y = last_point.y;
             last_pressed = false;
+        } else {
+            // Still in debounce period - keep reporting pressed at last position
+            data->state = LV_INDEV_STATE_PRESSED;
         }
-    } else {
-        // No poll needed, report released state with last known position
-        data->state = LV_INDEV_STATE_RELEASED;
+
         data->point.x = last_point.x;
         data->point.y = last_point.y;
     }
@@ -310,6 +324,14 @@ esp_err_t touch_driver_init(void)
 
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_read_cb);
+
+    // Set input device read period to 10ms for responsive touch
+    // Default may be too slow (30ms) or too fast causing excessive I2C traffic
+    lv_timer_t *indev_timer = lv_indev_get_read_timer(indev);
+    if (indev_timer) {
+        lv_timer_set_period(indev_timer, 10);  // 10ms = 100Hz polling
+        ESP_LOGI(TAG, "Touch indev polling period set to 10ms");
+    }
 
     ESP_LOGI(TAG, "Touch input driver initialized successfully");
 

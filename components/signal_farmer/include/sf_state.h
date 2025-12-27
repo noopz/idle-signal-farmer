@@ -33,9 +33,6 @@ esp_err_t sf_state_increment_upgrade(uint8_t tier, sf_upgrade_category_t categor
 esp_err_t sf_state_unlock_tier(uint8_t tier_id);
 esp_err_t sf_state_set_current_tier(uint8_t tier_id);
 
-// Discovery tracking (called by BLE scan system)
-esp_err_t sf_state_add_discovery(const uint8_t hash[8], sf_rarity_t rarity);
-
 // Statistics (called by various systems)
 void sf_state_increment_stat(uint32_t *stat_field);
 

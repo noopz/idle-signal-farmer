@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// Constants
+#define SF_MAX_TIERS 8        // Total number of progression tiers (0-7)
+
 // Resource types
 typedef struct {
     uint64_t cycles;      // Basic currency
@@ -20,12 +23,12 @@ typedef enum {
     RARITY_COUNT
 } sf_rarity_t;
 
-// Upgrade categories (simplified from 4 to 3 active categories)
+// Upgrade categories (matches design document)
 typedef enum {
-    UPGRADE_CAT_ANTENNA = 0,    // RSSI threshold (range)
-    UPGRADE_CAT_PROCESSOR,      // Signal capacity (throughput)
-    UPGRADE_CAT_DECODER,        // Rare find bonus, ghost drops
-    UPGRADE_CAT_UNUSED,         // Reserved for save compatibility
+    UPGRADE_CAT_ANTENNA = 0,    // Range: RSSI threshold (cycle cost)
+    UPGRADE_CAT_PROCESSOR,      // Speed: Signal capacity (cycle cost)
+    UPGRADE_CAT_STORAGE,        // Storage: Discovery capacity (cycle cost)
+    UPGRADE_CAT_PASSIVE,        // Passive: Offline/rare find (ghost cost)
     UPGRADE_CAT_COUNT
 } sf_upgrade_category_t;
 
@@ -49,7 +52,7 @@ typedef struct {
 typedef struct {
     const char *name;           // "The Squat"
     const char *description;    // "Abandoned apartment..."
-    uint8_t tier_id;            // 0-7
+    uint8_t tier_id;            // 0-(SF_MAX_TIERS-1)
     uint64_t unlock_cost_cycles;
     uint16_t unlock_cost_ghosts;
     uint8_t unlock_cost_cred;
@@ -64,7 +67,6 @@ typedef struct {
     uint16_t ghosts;
     uint8_t exploits;
     sf_rarity_t rarity;
-    bool is_new_discovery;
     bool is_artifact;           // First epic = permanent bonus
     float proximity_mult;       // RSSI multiplier applied
 } sf_reward_t;
@@ -77,27 +79,8 @@ typedef struct {
     float offline_mult;         // Offline earning rate
     float proximity_mult;       // Current RSSI bonus
     float diversity_mult;       // From unique discoveries
-    float streak_mult;          // From discovery streaks
     float cred_mult;            // From prestige upgrades
 } sf_multipliers_t;
-
-// Discovery tracking
-// NOTE: Reduced to 64 to fit in NVS partition (24KB has ~4KB usable per blob)
-// Each entry is ~75 bytes (hash=8, timestamps=8, strings=56, other=3)
-// At 64 entries: 64 * 75 = 4800 bytes, fits in NVS blob limit
-#define SF_MAX_DISCOVERIES 64  // Track up to 64 unique device hashes
-
-typedef struct {
-    uint8_t hash[8];            // Device fingerprint hash
-    uint32_t first_seen;        // Timestamp
-    uint16_t sightings;         // Times seen
-    sf_rarity_t rarity;         // Rarity when first discovered
-    // Display fields
-    char name[32];              // Device name (broadcast or generated)
-    char manufacturer[24];      // Manufacturer name string
-    uint16_t manufacturer_id;   // Manufacturer ID code
-    uint8_t device_type;        // Device type enum value
-} sf_discovery_t;
 
 // Complete game state (saved to NVS)
 typedef struct {
@@ -106,26 +89,18 @@ typedef struct {
     uint64_t lifetime_cycles;   // For prestige calculation
 
     // Current tier
-    uint8_t current_tier;       // 0-7
-    bool tier_unlocked[8];      // Which tiers are accessible
+    uint8_t current_tier;       // 0-(SF_MAX_TIERS-1)
+    bool tier_unlocked[SF_MAX_TIERS];      // Which tiers are accessible
 
     // Upgrade levels (indexed by tier * 12 + category * 3 + slot)
-    uint8_t upgrade_levels[96]; // 8 tiers * 4 categories * 3 slots
-
-    // Discoveries
-    uint16_t discovery_count;
-    sf_discovery_t discoveries[SF_MAX_DISCOVERIES];
+    uint8_t upgrade_levels[SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3]; // 8 tiers * 4 categories * 3 slots = 96
 
     // Statistics
     uint32_t total_scans;
-    uint32_t total_devices_seen;
+    uint32_t total_devices_seen;    // Used for diversity multiplier
     uint16_t unique_manufacturers;
     uint16_t unique_service_uuids;
-    uint8_t rarities_found;     // Bitmask of rarities discovered
-
-    // Streak tracking
-    uint32_t last_discovery_time;
-    uint8_t current_streak;
+    uint8_t rarities_found;         // Bitmask of rarities discovered
 
     // Timestamps
     uint32_t last_save_time;

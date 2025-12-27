@@ -13,16 +13,16 @@ static const char *TAG = "sf_tiers";
 // 3 categories with real mechanical effects:
 // - ANTENNA: RSSI threshold (detect weaker signals)
 // - PROCESSOR: Signal capacity (process more signals/sec)
-// - DECODER: Rare find bonus, ghost drop rate
+// - STORAGE: Dedup window reduction (reprocess devices faster)
 // ============================================================================
 
 static const sf_upgrade_def_t tier1_upgrades[] = {
     // =========================================================================
-    // ANTENNA (Category 0) - Each level = -8 dBm detection threshold
+    // ANTENNA (Category 0) - Each level = +1dB detection range
     // =========================================================================
     {
         .name = "Coat Hanger Dipole",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 0,
@@ -30,13 +30,13 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_ANTENNA_BASE_COST,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,  // 1 level = -8dBm
+        .effect_per_level = 0.05f,  // 5% per level
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Pringles Cantenna",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 1,
@@ -44,13 +44,13 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_ANTENNA_BASE_COST * 4,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0,
         .prereq_level = 2
     },
     {
         .name = "Rabbit Ears V2",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 0,
         .slot = 2,
@@ -58,17 +58,17 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_ANTENNA_BASE_COST * 16,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 1,
         .prereq_level = 2
     },
 
     // =========================================================================
-    // PROCESSOR (Category 1) - Each level = +5 signals/sec capacity
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
     // =========================================================================
     {
         .name = "Burner Phone SoC",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 0,
@@ -76,13 +76,13 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_PROCESSOR_BASE_COST,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Raspberry Zero",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 1,
@@ -90,13 +90,13 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_PROCESSOR_BASE_COST * 4,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0,
         .prereq_level = 2
     },
     {
         .name = "Jailbroken Tablet",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 0,
         .slot = 2,
@@ -104,23 +104,23 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
         .base_cost_cycles = SF_PROCESSOR_BASE_COST * 16,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 1,
         .prereq_level = 2
     },
 
     // =========================================================================
-    // DECODER (Category 2) - Each level = +10% rare find bonus
+    // STORAGE (Category 2) - Each level = -10s dedup window
     // =========================================================================
     {
         .name = "Pattern Scanner",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 0,
         .slot = 0,
         .max_level = 3,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS,
+        .base_cost_ghosts = SF_STORAGE_BASE_COST_GHOSTS,
         .cost_multiplier = SF_COST_MULTIPLIER,
         .effect_per_level = 0.10f,
         .prereq_slot = 0xFF,
@@ -129,12 +129,12 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
     {
         .name = "Signal Decoder",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 0,
         .slot = 1,
         .max_level = 3,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS * 3,
+        .base_cost_ghosts = SF_STORAGE_BASE_COST_GHOSTS * 3,
         .cost_multiplier = SF_COST_MULTIPLIER,
         .effect_per_level = 0.10f,
         .prereq_slot = 0,
@@ -143,12 +143,12 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
     {
         .name = "Ghost Finder",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 0,
         .slot = 2,
         .max_level = 2,
         .base_cost_cycles = 0,
-        .base_cost_ghosts = SF_DECODER_BASE_COST_GHOSTS * 9,
+        .base_cost_ghosts = SF_STORAGE_BASE_COST_GHOSTS * 9,
         .cost_multiplier = SF_COST_MULTIPLIER,
         .effect_per_level = 0.10f,
         .prereq_slot = 1,
@@ -164,11 +164,11 @@ static const sf_upgrade_def_t tier1_upgrades[] = {
 
 static const sf_upgrade_def_t tier2_upgrades[] = {
     // =========================================================================
-    // ANTENNA (Category 0) - Each level = -8 dBm detection threshold
+    // ANTENNA (Category 0) - Each level = +1dB detection range
     // =========================================================================
     {
         .name = "Yagi Array",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 0,
@@ -176,13 +176,13 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 500,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Helical Coil",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 1,
@@ -190,13 +190,13 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 2000,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0,
         .prereq_level = 2
     },
     {
         .name = "Waveguide Array",
-        .description = "-8dBm threshold",
+        .description = "+1dB range/lv",
         .category = UPGRADE_CAT_ANTENNA,
         .tier = 1,
         .slot = 2,
@@ -204,17 +204,17 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 8000,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 1,
         .prereq_level = 2
     },
 
     // =========================================================================
-    // PROCESSOR (Category 1) - Each level = +5 signals/sec capacity
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
     // =========================================================================
     {
         .name = "Pi Cluster",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 0,
@@ -222,13 +222,13 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 800,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0xFF,
         .prereq_level = 0
     },
     {
         .name = "Mining Rig",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 1,
@@ -236,13 +236,13 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 3200,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 0,
         .prereq_level = 2
     },
     {
         .name = "SDR Cluster",
-        .description = "+5 sig/sec",
+        .description = "+5% cycles/lv",
         .category = UPGRADE_CAT_PROCESSOR,
         .tier = 1,
         .slot = 2,
@@ -250,18 +250,18 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .base_cost_cycles = 12800,
         .base_cost_ghosts = 0,
         .cost_multiplier = SF_COST_MULTIPLIER,
-        .effect_per_level = 1.0f,
+        .effect_per_level = 0.05f,
         .prereq_slot = 1,
         .prereq_level = 2
     },
 
     // =========================================================================
-    // DECODER (Category 2) - Each level = +10% rare find bonus
+    // STORAGE (Category 2) - Each level = -10s dedup window
     // =========================================================================
     {
         .name = "Protocol Analyzer",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 1,
         .slot = 0,
         .max_level = 3,
@@ -275,7 +275,7 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
     {
         .name = "Beacon Decoder",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 1,
         .slot = 1,
         .max_level = 3,
@@ -289,7 +289,7 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
     {
         .name = "Exploit Hunter",
         .description = "+10% rare find",
-        .category = UPGRADE_CAT_DECODER,
+        .category = UPGRADE_CAT_STORAGE,
         .tier = 1,
         .slot = 2,
         .max_level = 2,
@@ -301,6 +301,744 @@ static const sf_upgrade_def_t tier2_upgrades[] = {
         .prereq_level = 2
     }
 };
+
+// ============================================================================
+// TIER 3: THE SUBNET - Upgrade Definitions
+// ============================================================================
+// Warehouse-scale equipment, industrial theme
+// ============================================================================
+
+static const sf_upgrade_def_t tier3_upgrades[] = {
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = +1dB detection range
+    // =========================================================================
+    {
+        .name = "Patch Array",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 2,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 4000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Beam Former",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 2,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 16000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Phased Array",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 2,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 64000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
+    // =========================================================================
+    {
+        .name = "FPGA Board",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 2,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 6400,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "GPU Cluster",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 2,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 25600,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "ASIC Miner",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 2,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 102400,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // STORAGE (Category 2) - Each level = -10s dedup window
+    // =========================================================================
+    {
+        .name = "Packet Sniffer",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 2,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 120,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Spectrum Analyzer",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 2,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 360,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Deep Inspector",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 2,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 1080,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    }
+};
+
+// ============================================================================
+// TIER 4: THE MESH - Upgrade Definitions
+// ============================================================================
+// Industrial loft, coordinated network equipment
+// ============================================================================
+
+static const sf_upgrade_def_t tier4_upgrades[] = {
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = +1dB detection range
+    // =========================================================================
+    {
+        .name = "Mesh Network",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 3,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 32000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Smart Reflectors",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 3,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 128000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Active Repeaters",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 3,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 512000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
+    // =========================================================================
+    {
+        .name = "Server Rack",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 3,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 51200,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Blade Servers",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 3,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 204800,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "HPC Cluster",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 3,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 819200,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // STORAGE (Category 2) - Each level = -10s dedup window
+    // =========================================================================
+    {
+        .name = "ML Classifier",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 3,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 960,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Neural Network",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 3,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 2880,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Pattern Engine",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 3,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 8640,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    }
+};
+
+// ============================================================================
+// TIER 5: THE GRID - Upgrade Definitions
+// ============================================================================
+// Underground facility, serious infrastructure
+// ============================================================================
+
+static const sf_upgrade_def_t tier5_upgrades[] = {
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = +1dB detection range
+    // =========================================================================
+    {
+        .name = "Distributed Array",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 4,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 256000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Adaptive Filter",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 4,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 1024000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Quantum Receiver",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 4,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 4096000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
+    // =========================================================================
+    {
+        .name = "Supercomputer",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 4,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 409600,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Vector Engine",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 4,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 1638400,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Tensor Core",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 4,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 6553600,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // STORAGE (Category 2) - Each level = -10s dedup window
+    // =========================================================================
+    {
+        .name = "AI Decoder",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 4,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 7680,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Deep Learning",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 4,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 23040,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Anomaly Detector",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 4,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 25920,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    }
+};
+
+// ============================================================================
+// TIER 6: THE NEXUS - Upgrade Definitions
+// ============================================================================
+// Repurposed telecom building, professional-grade equipment
+// ============================================================================
+
+static const sf_upgrade_def_t tier6_upgrades[] = {
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = +1dB detection range
+    // =========================================================================
+    {
+        .name = "Telecom Array",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 5,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 2048000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Cell Tower Mod",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 5,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 8192000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Microwave Link",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 5,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 32768000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
+    // =========================================================================
+    {
+        .name = "Carrier-Grade CPU",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 5,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 3276800,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "5G Baseband",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 5,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 13107200,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "DPU Array",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 5,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 52428800,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // STORAGE (Category 2) - Each level = -10s dedup window
+    // =========================================================================
+    {
+        .name = "Protocol Fuzzer",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 5,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 7680,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Reverse Engineer",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 5,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 23040,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Zero-Day Hunter",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 5,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 65535,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    }
+};
+
+// ============================================================================
+// TIER 7: THE LATTICE - Upgrade Definitions
+// ============================================================================
+// Satellite uplink station, military-grade equipment
+// ============================================================================
+
+static const sf_upgrade_def_t tier7_upgrades[] = {
+    // =========================================================================
+    // ANTENNA (Category 0) - Each level = +1dB detection range
+    // =========================================================================
+    {
+        .name = "Satellite Dish",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 6,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 16384000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Ground Station",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 6,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 65536000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Orbital Relay",
+        .description = "+1dB range/lv",
+        .category = UPGRADE_CAT_ANTENNA,
+        .tier = 6,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 262144000,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // PROCESSOR (Category 1) - Each level = +5% cycle bonus
+    // =========================================================================
+    {
+        .name = "Satellite Modem",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 6,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 26214400,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Signal Processor",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 6,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 104857600,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Photonic Core",
+        .description = "+5% cycles/lv",
+        .category = UPGRADE_CAT_PROCESSOR,
+        .tier = 6,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 419430400,
+        .base_cost_ghosts = 0,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.05f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    },
+
+    // =========================================================================
+    // STORAGE (Category 2) - Each level = -10s dedup window
+    // =========================================================================
+    {
+        .name = "SIGINT Suite",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 6,
+        .slot = 0,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 10000,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0xFF,
+        .prereq_level = 0
+    },
+    {
+        .name = "Cryptanalysis",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 6,
+        .slot = 1,
+        .max_level = 3,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 30000,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 0,
+        .prereq_level = 2
+    },
+    {
+        .name = "Black Box Probe",
+        .description = "+10% rare find",
+        .category = UPGRADE_CAT_STORAGE,
+        .tier = 6,
+        .slot = 2,
+        .max_level = 2,
+        .base_cost_cycles = 0,
+        .base_cost_ghosts = 65535,
+        .cost_multiplier = SF_COST_MULTIPLIER,
+        .effect_per_level = 0.10f,
+        .prereq_slot = 1,
+        .prereq_level = 2
+    }
+};
+
+// ============================================================================
+// TIER 8: THE OMNINET - Upgrade Definitions
+// ============================================================================
+// Global network, quantum-level dominance (no upgrades - final tier)
+// ============================================================================
+
+static const sf_upgrade_def_t tier8_upgrades[] = {};
 
 // ============================================================================
 // TIER DEFINITIONS
@@ -331,6 +1069,84 @@ static const sf_tier_def_t tier_defs[] = {
         .prereq_tier = 0xFF,        // No tier prerequisite, just cost
         .upgrade_count = sizeof(tier2_upgrades) / sizeof(sf_upgrade_def_t),
         .upgrades = tier2_upgrades
+    },
+
+    // TIER 3: THE SUBNET
+    {
+        .name = "The Subnet",
+        .description = "Warehouse, array of receivers",
+        .tier_id = 2,
+        .unlock_cost_cycles = 75000,
+        .unlock_cost_ghosts = 0,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier3_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier3_upgrades
+    },
+
+    // TIER 4: THE MESH
+    {
+        .name = "The Mesh",
+        .description = "Industrial loft, coordinated network",
+        .tier_id = 3,
+        .unlock_cost_cycles = 600000,
+        .unlock_cost_ghosts = 0,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier4_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier4_upgrades
+    },
+
+    // TIER 5: THE GRID
+    {
+        .name = "The Grid",
+        .description = "Underground facility, serious infrastructure",
+        .tier_id = 4,
+        .unlock_cost_cycles = 4000000,
+        .unlock_cost_ghosts = 50,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier5_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier5_upgrades
+    },
+
+    // TIER 6: THE NEXUS
+    {
+        .name = "The Nexus",
+        .description = "Repurposed telecom building",
+        .tier_id = 5,
+        .unlock_cost_cycles = 15000000,
+        .unlock_cost_ghosts = 200,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier6_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier6_upgrades
+    },
+
+    // TIER 7: THE LATTICE
+    {
+        .name = "The Lattice",
+        .description = "Satellite uplink station",
+        .tier_id = 6,
+        .unlock_cost_cycles = 50000000,
+        .unlock_cost_ghosts = 500,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier7_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier7_upgrades
+    },
+
+    // TIER 8: THE OMNINET
+    {
+        .name = "The Omninet",
+        .description = "Global network, total dominance",
+        .tier_id = 7,
+        .unlock_cost_cycles = 150000000,
+        .unlock_cost_ghosts = 1000,
+        .unlock_cost_cred = 0,
+        .prereq_tier = 0xFF,
+        .upgrade_count = sizeof(tier8_upgrades) / sizeof(sf_upgrade_def_t),
+        .upgrades = tier8_upgrades
     }
 };
 
@@ -438,10 +1254,12 @@ esp_err_t sf_tier_unlock(uint8_t tier_id) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    // Mark tier as unlocked (this modifies internal state)
-    // Note: We need to modify the state through the state module
-    // The state module should provide a way to unlock tiers
-    // For now, we'll assume it works through the spend_resources success
+    // Mark tier as unlocked in game state
+    esp_err_t err = sf_state_unlock_tier(tier_id);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to mark tier %d as unlocked", tier_id);
+        return err;
+    }
 
     ESP_LOGI(TAG, "Unlocked tier %d: %s", tier_id, tier->name);
 

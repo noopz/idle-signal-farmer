@@ -55,12 +55,12 @@ uint8_t sf_get_antenna_level(void) {
     if (state == NULL) return 0;
 
     uint8_t total = 0;
-    for (uint8_t tier = 0; tier < 8; tier++) {
+    for (uint8_t tier = 0; tier < SF_MAX_TIERS; tier++) {
         if (!state->tier_unlocked[tier]) continue;
         // Category 0 = Antenna, all 3 slots
         for (uint8_t slot = 0; slot < 3; slot++) {
             uint8_t index = (tier * 12) + (0 * 3) + slot;
-            if (index < 96) {
+            if (index < (SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3)) {
                 total += state->upgrade_levels[index];
             }
         }
@@ -76,12 +76,12 @@ uint8_t sf_get_processor_level(void) {
     if (state == NULL) return 0;
 
     uint8_t total = 0;
-    for (uint8_t tier = 0; tier < 8; tier++) {
+    for (uint8_t tier = 0; tier < SF_MAX_TIERS; tier++) {
         if (!state->tier_unlocked[tier]) continue;
         // Category 1 = Processing, all 3 slots
         for (uint8_t slot = 0; slot < 3; slot++) {
             uint8_t index = (tier * 12) + (1 * 3) + slot;
-            if (index < 96) {
+            if (index < (SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3)) {
                 total += state->upgrade_levels[index];
             }
         }
@@ -91,23 +91,23 @@ uint8_t sf_get_processor_level(void) {
     return total;
 }
 
-uint8_t sf_get_decoder_level(void) {
+uint8_t sf_get_storage_level(void) {
     const sf_game_state_t *state = sf_state_get();
     if (state == NULL) return 0;
 
     uint8_t total = 0;
-    for (uint8_t tier = 0; tier < 8; tier++) {
+    for (uint8_t tier = 0; tier < SF_MAX_TIERS; tier++) {
         if (!state->tier_unlocked[tier]) continue;
-        // Category 2 = Decoder, all 3 slots
+        // Category 2 = Storage, all 3 slots
         for (uint8_t slot = 0; slot < 3; slot++) {
             uint8_t index = (tier * 12) + (2 * 3) + slot;
-            if (index < 96) {
+            if (index < (SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3)) {
                 total += state->upgrade_levels[index];
             }
         }
     }
 
-    if (total > SF_MAX_DECODER_LEVEL) total = SF_MAX_DECODER_LEVEL;
+    if (total > SF_MAX_STORAGE_LEVEL) total = SF_MAX_STORAGE_LEVEL;
     return total;
 }
 
@@ -116,13 +116,15 @@ uint8_t sf_get_decoder_level(void) {
 // =============================================================================
 
 int8_t sf_get_rssi_threshold(void) {
+    // Start with base threshold (tiers only unlock upgrades, don't affect RSSI directly)
     int8_t threshold = SF_BASE_RSSI_THRESHOLD;
+
+    // Apply antenna upgrade bonus: each level reduces threshold by 1dB
+    // (more negative = detecting weaker signals = better range)
     uint8_t antenna_level = sf_get_antenna_level();
+    threshold -= antenna_level;
 
-    // Each level improves threshold (more negative = better range)
-    threshold += (antenna_level * SF_RSSI_PER_ANTENNA_LEVEL);
-
-    // Clamp to minimum (best range)
+    // Clamp to minimum (don't go below -100 dBm)
     if (threshold < SF_MIN_RSSI_THRESHOLD) {
         threshold = SF_MIN_RSSI_THRESHOLD;
     }
@@ -132,6 +134,32 @@ int8_t sf_get_rssi_threshold(void) {
 
 bool sf_is_signal_in_range(int8_t rssi) {
     return rssi >= sf_get_rssi_threshold();
+}
+
+// =============================================================================
+// TIER CYCLE MULTIPLIER
+// =============================================================================
+
+float sf_get_tier_cycle_multiplier(void) {
+    // Get highest unlocked tier to determine cycle multiplier
+    const sf_game_state_t *state = sf_state_get();
+    if (state == NULL) {
+        return 1.0f;  // No bonus if no state
+    }
+
+    // Find highest unlocked tier (scan backwards from tier 7)
+    for (int tier = SF_MAX_TIERS - 1; tier >= 0; tier--) {
+        if (state->tier_unlocked[tier]) {
+            // Found highest unlocked tier, use its multiplier
+            switch (tier) {
+                case 7: return SF_TIER8_CYCLE_MULT;  // Tier 8 (index 7): 1.5x
+                case 6: return SF_TIER7_CYCLE_MULT;  // Tier 7 (index 6): 1.25x
+                default: return 1.0f;                 // Tiers 1-6: no bonus
+            }
+        }
+    }
+
+    return 1.0f;  // Default: no bonus
 }
 
 // =============================================================================
@@ -227,9 +255,9 @@ void sf_reset_second_counters(void) {
 // =============================================================================
 
 uint32_t sf_get_dedup_window(void) {
-    // Start at base cooldown, reduce by 10s per decoder upgrade level
-    uint8_t decoder_level = sf_get_decoder_level();
-    int32_t window = SF_BASE_DEDUP_WINDOW_SEC - (decoder_level * SF_DEDUP_REDUCTION_PER_LVL);
+    // Start at base cooldown, reduce by 10s per storage upgrade level
+    uint8_t storage_level = sf_get_storage_level();
+    int32_t window = SF_BASE_DEDUP_WINDOW_SEC - (storage_level * SF_DEDUP_REDUCTION_PER_LVL);
 
     // Clamp to minimum
     if (window < SF_MIN_DEDUP_WINDOW_SEC) {

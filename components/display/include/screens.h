@@ -18,6 +18,8 @@ typedef enum {
     SCREEN_SPLASH,
     SCREEN_SF_MAIN,
     SCREEN_SF_UPGRADES,
+    SCREEN_SF_TIERS,
+    SCREEN_SF_STATS,
 } screen_type_t;
 
 /**

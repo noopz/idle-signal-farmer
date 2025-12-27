@@ -18,6 +18,8 @@
 lv_obj_t *create_splash_screen(void *data);
 lv_obj_t *create_sf_main_screen(void *data);
 lv_obj_t *create_sf_upgrades_screen(void *data);
+lv_obj_t *create_sf_tiers_screen(void *data);
+lv_obj_t *create_sf_stats_screen(void *data);
 
 /* Shared utility function declarations */
 uint32_t get_rarity_color_hex(uint8_t rarity);

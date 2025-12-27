@@ -1,6 +1,6 @@
-# BLE Pokemon Collector
+# Signal Farmer
 
-Handheld device that passively scans for Bluetooth devices, fingerprints them, and collects them like Pokemon.
+Handheld idle game that passively scans for Bluetooth devices and converts them into in-game currency.
 
 ## Structure
 
@@ -12,10 +12,8 @@ main/                   # Application entry point
 components/
   ble_scanner/          # BLE passive scanning and advertisement parsing
   fingerprint/          # Device fingerprinting (hash from BLE features)
-  creature_storage/     # NVS persistence for collected creatures
-  catch_queue/          # Queue for new device discoveries
   display/              # LVGL UI (screens, touch, rendering)
-  signal_farmer/        # Idle game that runs on device
+  signal_farmer/        # Idle game mechanics, state, rewards, upgrades
   audio/                # PCM5101 DAC audio feedback
   sdcard/               # SD card support
   ble_log/              # CSV logging to SD card
@@ -38,7 +36,7 @@ docs/                   # Detailed design docs
 Type these in monitor (no prefix):
 
 - `ss` / `screenshot` - Capture display to SD card
-- `clear` / `reset` - Clear all collected creatures
+- `clear` / `reset` - Reset game state
 - `stats` - Show BLE scan statistics
 - `log` / `dump` - Dump BLE log from SD card
 
@@ -46,8 +44,8 @@ Type these in monitor (no prefix):
 
 - **Passive scanning only** - No connections, device doesn't know it's being scanned
 - **Fingerprinting** - SHA-256 hash of stable BLE features (manufacturer data, UUIDs, name)
-- **Rarity 1-5 stars** - Based on fingerprint uniqueness
-- **LVGL UI** - Screens: splash → list → detail, catch overlay for new discoveries
+- **Signal Farmer** - Idle game with tiers, upgrades, and resource generation
+- **LVGL UI** - Screens: splash → main → upgrades/tiers/stats
 
 ## Gotchas
 
@@ -57,6 +55,4 @@ Type these in monitor (no prefix):
 
 ## Documentation
 
-- @docs/DESIGN.md - Full design document with UI mockups
-- @docs/SIGNAL_FARMER_DESIGN.md - Idle game design
-- @components/display/README.md - Display component docs
+- @docs/SIGNAL_FARMER_DESIGN.md - Game design document

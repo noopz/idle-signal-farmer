@@ -276,7 +276,7 @@ static void stats_btn_cb(lv_event_t *e)
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_CLICKED) {
         ESP_LOGI(TAG, "STATS button clicked");
-        // TODO: Navigate to stats screen
+        nav_goto(SCREEN_SF_STATS, NULL);
     }
 }
 
@@ -285,7 +285,7 @@ static void tiers_btn_cb(lv_event_t *e)
     lv_event_code_t code = lv_event_get_code(e);
     if (code == LV_EVENT_CLICKED) {
         ESP_LOGI(TAG, "TIERS button clicked");
-        // TODO: Navigate to tiers screen
+        nav_goto(SCREEN_SF_TIERS, NULL);
     }
 }
 
@@ -438,7 +438,23 @@ lv_obj_t *create_sf_main_screen(void *data)
 
     // Row 1: Location name (left side, top row)
     s_location_label = lv_label_create(header);
-    lv_label_set_text(s_location_label, "THE SQUAT");
+    // Get actual current tier name from state
+    const sf_game_state_t *init_state = sf_state_get();
+    if (init_state) {
+        const sf_tier_def_t *tier_def = sf_tier_get_def(init_state->current_tier);
+        if (tier_def) {
+            ESP_LOGI(TAG, "Init: current_tier=%d, name=%s", init_state->current_tier, tier_def->name);
+            lv_label_set_text(s_location_label, tier_def->name);
+            // Also set s_last_tier so refresh won't update it again
+            s_last_tier = init_state->current_tier;
+        } else {
+            ESP_LOGW(TAG, "Init: tier_def is NULL for tier %d", init_state->current_tier);
+            lv_label_set_text(s_location_label, "THE SQUAT");
+        }
+    } else {
+        ESP_LOGW(TAG, "Init: init_state is NULL");
+        lv_label_set_text(s_location_label, "THE SQUAT");
+    }
     lv_obj_add_style(s_location_label, &s_style_sf_label_primary, 0);
     lv_obj_set_pos(s_location_label, 4, 4);
 

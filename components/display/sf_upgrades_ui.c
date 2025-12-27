@@ -3,7 +3,7 @@
  *
  * Implements the upgrades purchase screen with cyberpunk styling:
  * - Header with back button and resource counters
- * - Category tabs (ANTENNA, CPU, DECODER)
+ * - Category tabs (ANTENNA, CPU, STORAGE)
  * - Scrollable upgrade list with status indicators
  * - Stats footer showing current bonuses
  */
@@ -346,6 +346,9 @@ static void upgrade_item_cb(lv_event_t *e)
 /**
  * Refresh the upgrade list for current category
  * OPTIMIZED: Each item uses only 2 labels instead of 5 to reduce object count
+ *
+ * Dynamically shows upgrades from the currently active tier, pulling names
+ * and costs from the tier definition in sf_tiers.c
  */
 static void refresh_upgrade_list(void)
 {
@@ -365,7 +368,8 @@ static void refresh_upgrade_list(void)
         return;
     }
 
-    ESP_LOGI(TAG, "Refreshing upgrade list: tier=%d, category=%d", tier_id, s_current_category);
+    ESP_LOGI(TAG, "Refreshing upgrade list: tier=%d (%s), category=%d",
+             tier_id, tier->name, s_current_category);
 
     // Iterate through all upgrades in current tier
     for (uint8_t i = 0; i < tier->upgrade_count; i++) {
@@ -395,21 +399,26 @@ static void refresh_upgrade_list(void)
         lv_obj_set_style_pad_all(item, 4, 0);
         lv_obj_clear_flag(item, LV_OBJ_FLAG_SCROLLABLE);
 
-        // Make clickable if can afford
+        // Make clickable if can afford, but allow scroll gestures to bubble up
         if (can_afford && !is_maxed) {
-            lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
             lv_obj_add_event_cb(item, upgrade_item_cb, LV_EVENT_CLICKED, (void*)upgrade);
         }
 
-        // Build cost/status string
+        // Calculate cost for next level using 1:3:9 ratio
+        // Level 0 → 1: base × 1
+        // Level 1 → 2: base × 3
+        // Level 2 → 3: base × 9
         char cost_str[24];
         if (is_maxed) {
             snprintf(cost_str, sizeof(cost_str), "MAX");
         } else if (!unlocked) {
-            snprintf(cost_str, sizeof(cost_str), "Lv%d req", upgrade->prereq_level);
+            snprintf(cost_str, sizeof(cost_str), "Lv.%d req", upgrade->prereq_level);
         } else {
+            // Calculate cost using SF_COST_MULTIPLIER (3.0f) from sf_balance.h
             double cycles = (double)upgrade->base_cost_cycles * pow(upgrade->cost_multiplier, level);
             double ghosts = (double)upgrade->base_cost_ghosts * pow(upgrade->cost_multiplier, level);
+
             if ((uint16_t)ghosts > 0) {
                 char buf[16];
                 format_number(buf, sizeof(buf), (uint64_t)ghosts);
@@ -424,7 +433,7 @@ static void refresh_upgrade_list(void)
         // TOP LINE: "[icon] Name              Lv.X/Y"
         char top_line[80];
         const char *icon = get_upgrade_status_icon(upgrade, level, unlocked, can_afford);
-        snprintf(top_line, sizeof(top_line), "%s %-16.16s %d/%d",
+        snprintf(top_line, sizeof(top_line), "%s %-16.16s Lv.%d/%d",
                  icon, upgrade->name, level, upgrade->max_level);
 
         lv_obj_t *top_label = lv_label_create(item);
@@ -468,8 +477,8 @@ static void refresh_stats_footer(void)
         case UPGRADE_CAT_PROCESSOR:
             snprintf(stats_text, sizeof(stats_text), "Cap: %lu sig/sec", (unsigned long)sf_get_signal_capacity());
             break;
-        case UPGRADE_CAT_DECODER:
-            snprintf(stats_text, sizeof(stats_text), "+%.0f%% rare find", mults.rare_find_mult * 100.0f);
+        case UPGRADE_CAT_STORAGE:
+            snprintf(stats_text, sizeof(stats_text), "Dedup: %lus", (unsigned long)sf_get_dedup_window());
             break;
         default:
             snprintf(stats_text, sizeof(stats_text), "Stats");
@@ -510,10 +519,10 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_set_style_pad_all(header, 4, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Back button
+    // Back button - extend into corner for easier touch
     lv_obj_t *back_btn = lv_button_create(header);
-    lv_obj_set_size(back_btn, 30, 22);
-    lv_obj_align(back_btn, LV_ALIGN_LEFT_MID, 2, 0);
+    lv_obj_set_size(back_btn, 48, 24);
+    lv_obj_set_pos(back_btn, -4, -4);  // Extend into padding area
     lv_obj_add_style(back_btn, &s_style_sf_upgrades_button, 0);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
 
@@ -552,11 +561,11 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_set_style_pad_all(tab_bar, 3, 0);
     lv_obj_clear_flag(tab_bar, LV_OBJ_FLAG_SCROLLABLE);
 
-    const char *tab_labels[] = {"ANTENNA", "CPU", "DECODER"};
+    const char *tab_labels[] = {"ANTENNA", "CPU", "STORAGE"};
     static sf_upgrade_category_t tab_categories[] = {
         UPGRADE_CAT_ANTENNA,
         UPGRADE_CAT_PROCESSOR,
-        UPGRADE_CAT_DECODER
+        UPGRADE_CAT_STORAGE
     };
 
     for (int i = 0; i < 3; i++) {

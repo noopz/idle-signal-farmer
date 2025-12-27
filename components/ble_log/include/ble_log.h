@@ -14,8 +14,9 @@
 #include <stdbool.h>
 #include "esp_err.h"
 
-// Maximum log file size (2MB - stops logging when full)
-#define BLE_LOG_MAX_SIZE (2 * 1024 * 1024)
+// Maximum log file size (8MB - stops logging when full)
+// SPIFFS partition is ~12.75MB so this leaves room for other data
+#define BLE_LOG_MAX_SIZE (8 * 1024 * 1024)
 
 // Log file name
 #define BLE_LOG_FILE      "/ble_scan.log"

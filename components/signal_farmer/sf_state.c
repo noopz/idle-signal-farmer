@@ -52,16 +52,12 @@ static void init_default_state(void) {
     // Start at tier 0
     s_game_state.current_tier = 0;
     s_game_state.tier_unlocked[0] = true;  // First tier is unlocked
-    for (uint8_t i = 1; i < 8; i++) {
+    for (uint8_t i = 1; i < SF_MAX_TIERS; i++) {
         s_game_state.tier_unlocked[i] = false;
     }
 
     // Zero upgrade levels
     memset(s_game_state.upgrade_levels, 0, sizeof(s_game_state.upgrade_levels));
-
-    // Initialize discovery tracking
-    s_game_state.discovery_count = 0;
-    memset(s_game_state.discoveries, 0, sizeof(s_game_state.discoveries));
 
     // Initialize statistics
     s_game_state.total_scans = 0;
@@ -69,10 +65,6 @@ static void init_default_state(void) {
     s_game_state.unique_manufacturers = 0;
     s_game_state.unique_service_uuids = 0;
     s_game_state.rarities_found = 0;
-
-    // Initialize streak tracking
-    s_game_state.last_discovery_time = 0;
-    s_game_state.current_streak = 0;
 
     // Initialize timestamps
     s_game_state.last_save_time = get_timestamp();
@@ -223,24 +215,19 @@ esp_err_t sf_state_load(void) {
     }
 
     // Validate loaded state
-    if (s_game_state.current_tier >= 8) {
+    if (s_game_state.current_tier >= SF_MAX_TIERS) {
         ESP_LOGE(TAG, "Invalid tier in saved state: %d", s_game_state.current_tier);
         unlock_state();
         nvs_close(nvs_handle);
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (s_game_state.discovery_count > SF_MAX_DISCOVERIES) {
-        ESP_LOGW(TAG, "Discovery count too high: %d, clamping to %d",
-                 s_game_state.discovery_count, SF_MAX_DISCOVERIES);
-        s_game_state.discovery_count = SF_MAX_DISCOVERIES;
-    }
-
     unlock_state();
     nvs_close(nvs_handle);
 
-    ESP_LOGI(TAG, "Loaded state: version=%d, tier=%d, discoveries=%d",
-             s_game_state.save_version, s_game_state.current_tier, s_game_state.discovery_count);
+    ESP_LOGI(TAG, "Loaded state: version=%d, tier=%d, devices_seen=%lu",
+             s_game_state.save_version, s_game_state.current_tier,
+             (unsigned long)s_game_state.total_devices_seen);
 
     return ESP_OK;
 }
@@ -399,7 +386,6 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
     out->offline_mult = 1.0f;
     out->proximity_mult = 1.0f;
     out->diversity_mult = 1.0f;
-    out->streak_mult = 1.0f;
     out->cred_mult = 1.0f;
 
     if (!s_initialized) {
@@ -410,7 +396,7 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
 
     // Calculate multipliers from upgrades
     // Iterate through all unlocked tiers
-    for (uint8_t tier = 0; tier < 8; tier++) {
+    for (uint8_t tier = 0; tier < SF_MAX_TIERS; tier++) {
         if (!s_game_state.tier_unlocked[tier]) {
             continue;
         }
@@ -460,13 +446,16 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
                         out->speed_mult += effect;
                         break;
 
-                    case UPGRADE_CAT_DECODER:
-                        // Decoder upgrades affect rare finds
+                    case UPGRADE_CAT_STORAGE:
+                        // Storage upgrades affect dedup window (more tracking capacity)
+                        // Effect is handled via sf_get_decoder_level() → sf_get_dedup_window()
+                        // Also adds rare find bonus
                         out->rare_find_mult += effect;
                         break;
 
-                    case UPGRADE_CAT_UNUSED:
-                        // Reserved for save compatibility
+                    case UPGRADE_CAT_PASSIVE:
+                        // Passive upgrades affect offline earnings
+                        out->offline_mult += effect;
                         break;
 
                     default:
@@ -476,20 +465,13 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
         }
     }
 
-    // Calculate diversity multiplier (bonus from unique discoveries)
+    // Calculate diversity multiplier (bonus from total unique devices seen)
     // +1% per 10 unique devices, capped at +50%
-    uint16_t discovery_bonus = s_game_state.discovery_count / 10;
-    if (discovery_bonus > 50) {
-        discovery_bonus = 50;
+    uint32_t diversity_bonus = s_game_state.total_devices_seen / 10;
+    if (diversity_bonus > 50) {
+        diversity_bonus = 50;
     }
-    out->diversity_mult += (discovery_bonus / 100.0f);
-
-    // Calculate streak multiplier (+5% per streak level, max 10 levels)
-    uint8_t streak_bonus = s_game_state.current_streak;
-    if (streak_bonus > 10) {
-        streak_bonus = 10;
-    }
-    out->streak_mult += (streak_bonus * 0.05f);
+    out->diversity_mult += (diversity_bonus / 100.0f);
 
     // Calculate cred multiplier (prestige bonus)
     // +2% per cred, representing permanent upgrades
@@ -499,9 +481,9 @@ void sf_state_get_multipliers(sf_multipliers_t *out) {
 
     unlock_state();
 
-    ESP_LOGD(TAG, "Multipliers: range=%.2f, speed=%.2f, rare=%.2f, offline=%.2f, diversity=%.2f, streak=%.2f, cred=%.2f",
+    ESP_LOGD(TAG, "Multipliers: range=%.2f, speed=%.2f, rare=%.2f, offline=%.2f, diversity=%.2f, cred=%.2f",
              out->range_mult, out->speed_mult, out->rare_find_mult, out->offline_mult,
-             out->diversity_mult, out->streak_mult, out->cred_mult);
+             out->diversity_mult, out->cred_mult);
 }
 
 // ============================================================================
@@ -514,7 +496,7 @@ esp_err_t sf_state_increment_upgrade(uint8_t tier, sf_upgrade_category_t categor
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (tier >= 8 || category >= UPGRADE_CAT_COUNT || slot >= 3) {
+    if (tier >= SF_MAX_TIERS || category >= UPGRADE_CAT_COUNT || slot >= 3) {
         ESP_LOGE(TAG, "Invalid upgrade indices: tier=%d, cat=%d, slot=%d", tier, category, slot);
         return ESP_ERR_INVALID_ARG;
     }
@@ -523,7 +505,7 @@ esp_err_t sf_state_increment_upgrade(uint8_t tier, sf_upgrade_category_t categor
 
     uint8_t index = (tier * 12) + (category * 3) + slot;
 
-    if (index >= 96) {
+    if (index >= (SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3)) {
         ESP_LOGE(TAG, "Upgrade index out of bounds: %d", index);
         unlock_state();
         return ESP_ERR_INVALID_ARG;
@@ -574,7 +556,7 @@ esp_err_t sf_state_unlock_tier(uint8_t tier_id) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (tier_id >= 8) {
+    if (tier_id >= SF_MAX_TIERS) {
         ESP_LOGE(TAG, "Invalid tier ID: %d", tier_id);
         return ESP_ERR_INVALID_ARG;
     }
@@ -595,7 +577,7 @@ esp_err_t sf_state_set_current_tier(uint8_t tier_id) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    if (tier_id >= 8) {
+    if (tier_id >= SF_MAX_TIERS) {
         ESP_LOGE(TAG, "Invalid tier ID: %d", tier_id);
         return ESP_ERR_INVALID_ARG;
     }
@@ -614,63 +596,6 @@ esp_err_t sf_state_set_current_tier(uint8_t tier_id) {
     unlock_state();
 
     return ESP_OK;
-}
-
-// Add a discovery
-esp_err_t sf_state_add_discovery(const uint8_t hash[8], sf_rarity_t rarity) {
-    if (!s_initialized || hash == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
-
-    lock_state();
-
-    // Check if already discovered
-    for (uint16_t i = 0; i < s_game_state.discovery_count; i++) {
-        if (memcmp(s_game_state.discoveries[i].hash, hash, 8) == 0) {
-            // Already discovered, increment sightings
-            s_game_state.discoveries[i].sightings++;
-            unlock_state();
-            return ESP_ERR_NOT_FOUND;  // Already exists, not a new discovery
-        }
-    }
-
-    // New discovery
-    if (s_game_state.discovery_count >= SF_MAX_DISCOVERIES) {
-        ESP_LOGW(TAG, "Discovery list full, cannot add new entry");
-        unlock_state();
-        return ESP_ERR_NO_MEM;
-    }
-
-    // Add new discovery
-    sf_discovery_t *new_discovery = &s_game_state.discoveries[s_game_state.discovery_count];
-    memcpy(new_discovery->hash, hash, 8);
-    new_discovery->first_seen = get_timestamp();
-    new_discovery->sightings = 1;
-    new_discovery->rarity = rarity;
-
-    s_game_state.discovery_count++;
-
-    // Update rarity bitmask
-    s_game_state.rarities_found |= (1 << rarity);
-
-    // Update streak
-    uint32_t current_time = get_timestamp();
-    uint32_t time_since_last = current_time - s_game_state.last_discovery_time;
-
-    if (time_since_last < 300) {  // Within 5 minutes = streak continues
-        s_game_state.current_streak++;
-    } else {
-        s_game_state.current_streak = 1;  // Reset streak
-    }
-
-    s_game_state.last_discovery_time = current_time;
-
-    ESP_LOGI(TAG, "New discovery #%d (rarity=%d, streak=%d)",
-             s_game_state.discovery_count, rarity, s_game_state.current_streak);
-
-    unlock_state();
-
-    return ESP_OK;  // Success - new discovery added
 }
 
 // ============================================================================

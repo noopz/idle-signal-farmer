@@ -51,7 +51,7 @@ uint8_t sf_upgrade_get_level(uint8_t tier, sf_upgrade_category_t category, uint8
     }
 
     // Validate inputs
-    if (tier >= 8 || category >= UPGRADE_CAT_COUNT || slot >= 3) {
+    if (tier >= SF_MAX_TIERS || category >= UPGRADE_CAT_COUNT || slot >= 3) {
         ESP_LOGW(TAG, "Invalid upgrade indices: tier=%d, cat=%d, slot=%d", tier, category, slot);
         return 0;
     }
@@ -59,7 +59,7 @@ uint8_t sf_upgrade_get_level(uint8_t tier, sf_upgrade_category_t category, uint8
     // Calculate index: tier * 12 + category * 3 + slot
     uint8_t index = (tier * 12) + (category * 3) + slot;
 
-    if (index >= 96) {
+    if (index >= (SF_MAX_TIERS * UPGRADE_CAT_COUNT * 3)) {
         ESP_LOGE(TAG, "Upgrade index out of bounds: %d", index);
         return 0;
     }

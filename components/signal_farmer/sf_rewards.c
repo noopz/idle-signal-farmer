@@ -1,7 +1,9 @@
 #include "sf_rewards.h"
 #include "fingerprint.h"
 #include "sf_state.h"
+#include "sf_mechanics.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include <string.h>
 #include <inttypes.h>
 
@@ -193,53 +195,36 @@ sf_rarity_t sf_get_rarity(const fingerprint_features_t *features) {
 static void get_base_reward(sf_rarity_t rarity, uint8_t apple_type,
                            uint32_t *cycles, uint16_t *ghosts, uint8_t *exploits) {
     switch (rarity) {
+        case RARITY_LEGENDARY:
+            *cycles = 1500;
+            *ghosts = 5;  // 100% drop rate
+            *exploits = 0;
+            break;
+
         case RARITY_EPIC:
-            // SHIELD device
-            if (apple_type == 0xFF) {  // Not Apple, check if SHIELD
-                // Note: We can't easily determine if it's SHIELD vs Medical vs Aranet4 here
-                // Default to SHIELD values, caller should handle specifics
-                *cycles = 200;
-                *ghosts = 5;
-                *exploits = 1;
-            } else {
-                // Default Epic
-                *cycles = 250;
-                *ghosts = 8;
-                *exploits = 0;
-            }
+            *cycles = 600;
+            *ghosts = 2;  // 100% drop rate
+            *exploits = 0;
             break;
 
         case RARITY_RARE:
-            // Custom UUID gets more
-            *cycles = 75;
-            *ghosts = 3;
+            *cycles = 150;
+            // 25% chance of 1 ghost (handled probabilistically in adjust function)
+            *ghosts = 0;
             *exploits = 0;
-            // Note: Specific types like Smart Home (50+2) or AirTag (60+2)
-            // will be adjusted by caller if needed
             break;
 
         case RARITY_UNCOMMON:
-            // AirPods get 15, Named get 20, Heart Rate gets 25
-            if (apple_type == 0x07) {
-                *cycles = 15;
-                *ghosts = 0;
-            } else {
-                // Default to named device value
-                *cycles = 20;
-                *ghosts = 0;
-            }
+            *cycles = 45;
+            // 5% chance of 1 ghost (handled probabilistically in adjust function)
+            *ghosts = 0;
             *exploits = 0;
             break;
 
         case RARITY_COMMON:
         default:
-            // Apple Nearby = 2, Samsung = 3, Generic = 1
-            if (apple_type == 0x10) {
-                *cycles = 2;
-            } else {
-                *cycles = 3;  // Default to Samsung, will be adjusted if needed
-            }
-            *ghosts = 0;
+            *cycles = 6;
+            *ghosts = 0;  // No ghosts for common
             *exploits = 0;
             break;
     }
@@ -251,65 +236,27 @@ static void get_base_reward(sf_rarity_t rarity, uint8_t apple_type,
 static void adjust_reward_for_device(const fingerprint_features_t *features,
                                      sf_rarity_t rarity,
                                      uint32_t *cycles, uint16_t *ghosts, uint8_t *exploits) {
-    uint8_t apple_type = get_apple_type(features);
-
+    // Handle probabilistic ghost drops for Uncommon and Rare
     switch (rarity) {
-        case RARITY_EPIC:
-            // SHIELD (0x3456)
-            if (features->manufacturer_id == 0x3456) {
-                *cycles = 200;
-                *ghosts = 5;
-                *exploits = 1;
-            }
-            // Medical devices
-            else if (is_medical_device(features)) {
-                *cycles = 300;
-                *ghosts = 10;
-                *exploits = 0;
-            }
-            // Aranet4
-            else if (is_aranet4(features)) {
-                *cycles = 250;
-                *ghosts = 8;
-                *exploits = 0;
-            }
-            break;
-
         case RARITY_RARE:
-            // Smart home devices
-            if (is_smart_home_device(features)) {
-                *cycles = 50;
-                *ghosts = 2;
+            // 25% chance of 1 ghost
+            if ((esp_random() % 100) < 25) {
+                *ghosts = 1;
             }
-            // AirTag/FindMy
-            else if (apple_type == 0x12) {
-                *cycles = 60;
-                *ghosts = 2;
-            }
-            // Custom UUID (already set to 75+3 by base)
             break;
 
         case RARITY_UNCOMMON:
-            // Heart Rate Monitor gets 25 + 1 ghost
-            for (int i = 0; i < features->service_uuids_16_count; i++) {
-                if (features->service_uuids_16[i] == 0x180D) {
-                    *cycles = 25;
-                    *ghosts = 1;
-                    break;
-                }
+            // 5% chance of 1 ghost
+            if ((esp_random() % 100) < 5) {
+                *ghosts = 1;
             }
             break;
 
-        case RARITY_COMMON:
-            // Generic unknown gets only 1
-            if (features->manufacturer_id == 0 && apple_type == 0xFF) {
-                *cycles = 1;
+        case RARITY_EPIC:
+            // Check for SHIELD device which gets exploits
+            if (features->manufacturer_id == 0x3456) {
+                *exploits = 1;
             }
-            // Samsung stays at 3
-            else if (features->manufacturer_id == 0x0075) {
-                *cycles = 3;
-            }
-            // Apple Nearby stays at 2
             break;
 
         default:
@@ -353,13 +300,19 @@ sf_reward_t sf_calculate_reward(const device_fingerprint_t *fp, int8_t rssi) {
 
     // Apply game state multipliers
     float total_mult = 1.0f;
+    total_mult *= multipliers.speed_mult;           // Processor upgrades boost cycles
     total_mult *= (1.0f + multipliers.rare_find_mult);
     total_mult *= (1.0f + multipliers.diversity_mult);
-    total_mult *= (1.0f + multipliers.streak_mult);
     total_mult *= (1.0f + multipliers.cred_mult);
 
     reward.cycles = (uint32_t)(reward.cycles * total_mult);
     reward.ghosts = (uint16_t)(reward.ghosts * total_mult);
+
+    // Apply tier processing speed multiplier (late-game bonus)
+    float tier_mult = sf_get_tier_cycle_multiplier();
+    if (tier_mult > 1.0f) {
+        reward.cycles = (uint32_t)(reward.cycles * tier_mult);
+    }
 
     ESP_LOGD(TAG, "Reward: +%" PRIu32 "c +%ug (rarity=%d rssi=%d)",
              reward.cycles, reward.ghosts, reward.rarity, rssi);

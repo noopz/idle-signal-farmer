@@ -11,21 +11,15 @@
 // ANTENNA UPGRADES - RSSI Threshold (Range)
 // =============================================================================
 
-// Base RSSI threshold (dBm) - signals weaker than this are ignored
-// Lower = detect weaker signals = more range
-// Typical values: -30 (touching) to -100 (very weak)
-#define SF_BASE_RSSI_THRESHOLD      -50
+// RSSI threshold is purely upgrade-driven (tiers only unlock new upgrades)
+// Base threshold + antenna upgrades determine range
+// Lower (more negative) = better range, more devices visible
+//
+// Each antenna upgrade level = -1 dBm (detect weaker signals)
 
-// RSSI improvement per antenna level (dBm)
-// Each level lets you detect weaker signals
-#define SF_RSSI_PER_ANTENNA_LEVEL   -8
-
-// Minimum RSSI threshold (max range)
-// Don't go below this - signals are too weak to be useful
-#define SF_MIN_RSSI_THRESHOLD       -90
-
-// Maximum antenna level
-#define SF_MAX_ANTENNA_LEVEL        5
+#define SF_BASE_RSSI_THRESHOLD      -50     // Starting threshold (close range only)
+#define SF_MIN_RSSI_THRESHOLD       -100    // Minimum possible (max upgrades)
+#define SF_MAX_ANTENNA_LEVEL        50      // Max total antenna upgrade levels across all tiers
 
 // =============================================================================
 // PROCESSOR UPGRADES - Signal Capacity (Throughput)
@@ -45,18 +39,27 @@
 #define SF_MAX_PROCESSOR_LEVEL      5
 
 // =============================================================================
-// DECODER UPGRADES - Rare Find Bonus
+// TIER PROCESSING SPEED MULTIPLIERS
+// =============================================================================
+
+// Late-game tiers get processing speed bonuses that multiply cycle earnings
+// Applied as a global multiplier based on highest unlocked tier
+#define SF_TIER7_CYCLE_MULT         1.25f   // The Lattice: +25% cycles
+#define SF_TIER8_CYCLE_MULT         1.5f    // The Omninet: +50% cycles
+
+// =============================================================================
+// STORAGE UPGRADES - Dedup Window Reduction
 // =============================================================================
 
 // Base rare find multiplier (1.0 = no bonus)
 #define SF_BASE_RARE_MULT           1.0f
 
-// Rare find bonus per decoder level (additive)
+// Rare find bonus per storage level (additive)
 // 0.10 = +10% chance to upgrade rarity
-#define SF_RARE_PER_DECODER_LEVEL   0.10f
+#define SF_RARE_PER_STORAGE_LEVEL   0.10f
 
-// Maximum decoder level
-#define SF_MAX_DECODER_LEVEL        5
+// Maximum storage level
+#define SF_MAX_STORAGE_LEVEL        5
 
 // =============================================================================
 // DEDUP WINDOW - How often same device can reward
@@ -122,21 +125,25 @@
 // UPGRADE COSTS
 // =============================================================================
 
-// Cost scaling formula: base_cost * (cost_mult ^ level)
-// Increased from 1.8 to 2.5 for steeper progression
-#define SF_COST_MULTIPLIER          2.5f
+// Cost scaling formula: base_cost * (cost_mult ^ (level - 1))
+// Set to 3.0 to achieve 1:3:9 ratio within each slot
+// Level 1: base × 1 = base
+// Level 2: base × 3 = 3×base
+// Level 3: base × 9 = 9×base
+#define SF_COST_MULTIPLIER          3.0f
 
 // Antenna upgrade costs (cycles)
-// Increased from 25 to 150 (takes ~3-5 min to earn first upgrade)
-#define SF_ANTENNA_BASE_COST        150
+// Base cost for Tier 1, Slot 0, Level 1
+// Designed to give ~2K total per slot with 1:3:9 ratio (154 + 462 + 1,386 = 2,002)
+#define SF_ANTENNA_BASE_COST        154
 
 // Processor upgrade costs (cycles)
-// Increased from 40 to 200
-#define SF_PROCESSOR_BASE_COST      200
+// Slightly higher base cost than antenna for variety
+#define SF_PROCESSOR_BASE_COST      205
 
-// Decoder upgrade costs (ghosts)
-// Increased from 3 to 10
-#define SF_DECODER_BASE_COST_GHOSTS 10
+// Storage upgrade costs (ghosts)
+// Base cost in ghosts for storage upgrades
+#define SF_STORAGE_BASE_COST_GHOSTS 10
 
 // =============================================================================
 // GHOST DROP RATES
@@ -156,19 +163,6 @@
 #define SF_GHOSTS_RARE              1       // was 2
 #define SF_GHOSTS_EPIC              3       // was 5
 #define SF_GHOSTS_LEGENDARY         10      // was 20
-
-// =============================================================================
-// STREAK BONUSES
-// =============================================================================
-
-// Seconds between discoveries to maintain streak
-#define SF_STREAK_WINDOW_SEC        300     // 5 minutes
-
-// Bonus per streak level
-#define SF_STREAK_BONUS_PER_LEVEL   0.05f   // +5% per level
-
-// Maximum streak level
-#define SF_MAX_STREAK_LEVEL         10
 
 // =============================================================================
 // OFFLINE / IDLE EARNINGS

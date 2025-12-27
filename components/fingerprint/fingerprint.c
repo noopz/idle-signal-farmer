@@ -217,23 +217,7 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         return false;
     }
 
-    // === GAME MECHANICS FILTERING ===
-
-    // 1. RSSI Threshold Check (Antenna upgrade)
-    // Signals weaker than threshold are "out of range"
-    if (!sf_is_signal_in_range(scan->rssi)) {
-        // Signal too weak - not detected by current antenna
-        return false;
-    }
-
-    // 2. Signal Capacity Check (Processor upgrade)
-    // Can only process so many signals per second
-    if (!sf_try_process_signal()) {
-        // CPU overloaded - signal dropped
-        return false;
-    }
-
-    // === END GAME MECHANICS ===
+    // === PARSE FEATURES FIRST (needed for logging) ===
 
     fingerprint_features_t features = {0};
 
@@ -252,6 +236,45 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
     if (scan->scan_rsp_len > 0) {
         parse_adv_data(scan->scan_rsp_data, scan->scan_rsp_len, &features);
     }
+
+    // Compute fingerprint hash (needed for logging)
+    uint8_t hash[8];
+    fingerprint_compute_hash(&features, hash);
+
+    // === LOG RAW DATA BEFORE ANY FILTERING ===
+    // This captures everything the scanner sees for analysis
+    ble_log_event(
+        scan->addr,
+        scan->addr_type,
+        scan->event_type,
+        scan->rssi,
+        features.manufacturer_id,
+        features.device_name,
+        hash,
+        features.appearance,
+        features.service_uuids_16,
+        features.service_uuids_16_count,
+        features.manufacturer_data,
+        features.manufacturer_data_len
+    );
+
+    // === GAME MECHANICS FILTERING ===
+
+    // 1. RSSI Threshold Check (Antenna upgrade)
+    // Signals weaker than threshold are "out of range"
+    if (!sf_is_signal_in_range(scan->rssi)) {
+        // Signal too weak - not detected by current antenna
+        return false;
+    }
+
+    // 2. Signal Capacity Check (Processor upgrade)
+    // Can only process so many signals per second
+    if (!sf_try_process_signal()) {
+        // CPU overloaded - signal dropped
+        return false;
+    }
+
+    // === END GAME MECHANICS FILTERING ===
 
     // Check if this is a noisy Apple continuity beacon
     // These still earn cycles but don't appear in the feed
@@ -272,26 +295,6 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
             is_filtered_beacon = true;
         }
     }
-
-    // Compute fingerprint hash
-    uint8_t hash[8];
-    fingerprint_compute_hash(&features, hash);
-
-    // Log event to file for field data collection
-    ble_log_event(
-        scan->addr,
-        scan->addr_type,
-        scan->event_type,
-        scan->rssi,
-        features.manufacturer_id,
-        features.device_name,
-        hash,
-        features.appearance,
-        features.service_uuids_16,
-        features.service_uuids_16_count,
-        features.manufacturer_data,
-        features.manufacturer_data_len
-    );
 
     // Update last fingerprint
     memcpy(s_last_fingerprint.hash, hash, 8);
@@ -320,29 +323,30 @@ bool fingerprint_process_scan(const ble_scan_result_t *scan)
         reward.rarity = RARITY_COMMON;
         reward.proximity_mult = 1.0f;
     } else {
-        // Full reward calculation for real devices
+        // Check dedup cooldown - same device can only reward once per window
+        // (Storage upgrades reduce this window from 60s down to 5s minimum)
+        if (!sf_can_reward_device(hash)) {
+            // Device still in cooldown, no reward
+            return true;  // Signal was processed (just not rewarded)
+        }
+
+        // Calculate reward for this device
         reward = sf_calculate_reward(&s_last_fingerprint, scan->rssi);
 
-        // Record discovery (this also checks if it's new)
-        esp_err_t discovery_ret = sf_state_add_discovery(hash, reward.rarity);
-        bool is_new = (discovery_ret == ESP_OK);
-
-        if (is_new) {
-            ESP_LOGI(TAG, "New discovery! Hash: %02X%02X%02X%02X... Name: '%s' Mfr: 0x%04X Conf: %d%%",
-                     hash[0], hash[1], hash[2], hash[3],
-                     features.device_name[0] ? features.device_name : "(none)",
-                     features.manufacturer_id,
-                     confidence);
-
-            // Add to Signal Farmer UI catch feed (only for new discoveries)
-            const char *display_name = features.device_name[0] ? features.device_name :
-                                       fingerprint_get_device_type(&s_last_fingerprint);
-            sf_ui_add_catch(display_name, &reward);
-        }
+        // Add to catch feed for visual feedback
+        const char *display_name = features.device_name[0] ? features.device_name :
+                                   fingerprint_get_device_type(&s_last_fingerprint);
+        sf_ui_add_catch(display_name, &reward);
     }
 
     // Apply reward (all signals that passed RSSI+capacity checks earn cycles)
     sf_apply_reward(&reward);
+
+    // Mark device as rewarded (starts dedup cooldown timer)
+    // Beacons are excluded from dedup so they can provide constant background CPS
+    if (!is_filtered_beacon) {
+        sf_mark_device_rewarded(hash);
+    }
 
     return true;  // Signal was processed
 }
