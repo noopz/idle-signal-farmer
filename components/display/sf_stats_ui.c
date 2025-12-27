@@ -161,49 +161,53 @@ lv_obj_t *sf_stats_ui_create(void)
     s_screen = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(s_screen, lv_color_hex(SF_COLOR_BG), 0);
 
-    // === HEADER (30px - single line, matches upgrades screen) ===
+    // =========================================================================
+    // HEADER (50px) - Two rows like main screen and tiers
+    // Row 1: Back button + title
+    // Row 2: Resources (ghosts left, cycles right)
+    // =========================================================================
     lv_obj_t *header = lv_obj_create(s_screen);
     lv_obj_set_size(header, 240, SF_HEADER_HEIGHT);
     lv_obj_align(header, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_style(header, &s_style_panel, 0);
+    lv_obj_set_style_pad_all(header, 4, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Back button
+    // Row 1: Back button + title
     lv_obj_t *back_btn = lv_btn_create(header);
-    lv_obj_set_size(back_btn, 24, 22);
-    lv_obj_set_pos(back_btn, 2, 4);
+    lv_obj_set_size(back_btn, 48, 24);
+    lv_obj_set_pos(back_btn, -4, -4);  // Extend into padding area
     lv_obj_set_style_bg_color(back_btn, lv_color_hex(SF_COLOR_BG), 0);
     lv_obj_set_style_border_width(back_btn, 1, 0);
     lv_obj_set_style_border_color(back_btn, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_set_style_radius(back_btn, 2, 0);
-    lv_obj_set_style_pad_all(back_btn, 0, 0);
     lv_obj_add_event_cb(back_btn, back_btn_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *back_label = lv_label_create(back_btn);
     lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-    lv_obj_set_style_text_color(back_label, lv_color_hex(0xffffff), 0);
+    lv_obj_set_style_text_color(back_label, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_center(back_label);
 
-    // Title
     lv_obj_t *title = lv_label_create(header);
     lv_label_set_text(title, "STATS");
     lv_obj_set_style_text_color(title, lv_color_hex(SF_COLOR_PRIMARY), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(title, 32, 7);
+    lv_obj_set_pos(title, 50, 2);
 
-    // Ghosts counter (at position 120)
+    // Row 2: Resources
+    // Ghosts counter (left side, row 2)
     s_header_ghosts_label = lv_label_create(header);
     lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
     lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_ghosts_label, 120, 7);
+    lv_obj_set_pos(s_header_ghosts_label, 4, 24);
 
-    // Cycles counter (at position 175)
+    // Cycles counter (right side, row 2)
     s_header_cycles_label = lv_label_create(header);
     lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
     lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_cycles_label, 175, 7);
+    lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 24);
 
     // === CONTENT AREA (scrollable) ===
     // Outer scrollable container

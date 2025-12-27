@@ -346,14 +346,14 @@ void sf_apply_reward(const sf_reward_t *reward) {
              reward->cycles, reward->ghosts);
 }
 
-// Rolling window CPS tracking (30 second window)
-#define CPS_WINDOW_MS 30000
-#define CPS_BUCKETS 30  // 1 second per bucket
+// Rolling window CPS tracking (10 second window for responsiveness)
+#define CPS_WINDOW_SEC 10
+#define CPS_BUCKETS 10  // 1 second per bucket
 static uint32_t s_cycle_buckets[CPS_BUCKETS] = {0};
 static uint8_t s_current_bucket = 0;
 static uint32_t s_bucket_start_time = 0;
 
-// Get cycles per second rate (for display) - 30 second rolling average
+// Get cycles per second rate (for display) - 10 second rolling average
 float sf_get_cycles_per_second(void) {
     uint32_t now = esp_log_timestamp();
 

@@ -34,6 +34,27 @@
 #define SF_HEADER_HEIGHT    50  // Standard header height (two-line)
 
 // =============================================================================
+// SHARED STYLES
+// =============================================================================
+
+/**
+ * Initialize shared UI styles. Call once at startup.
+ * Safe to call multiple times (idempotent).
+ */
+void sf_styles_init(void);
+
+/**
+ * Get shared style pointers. Returns NULL if sf_styles_init() not called.
+ */
+lv_style_t *sf_style_screen_bg(void);    // Deep black background
+lv_style_t *sf_style_panel(void);        // Chrome panel (header, etc)
+lv_style_t *sf_style_button(void);       // Button with green border
+lv_style_t *sf_style_label_primary(void);   // Green text
+lv_style_t *sf_style_label_secondary(void); // Cyan text
+lv_style_t *sf_style_label_ghosts(void);    // Magenta text
+lv_style_t *sf_style_label_muted(void);     // Gray text
+
+// =============================================================================
 // SHARED HELPER FUNCTIONS
 // =============================================================================
 

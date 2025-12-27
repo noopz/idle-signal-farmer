@@ -481,7 +481,9 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_add_event_cb(screen, screen_delete_cb, LV_EVENT_DELETE, NULL);
 
     // =========================================================================
-    // HEADER (30px) - Back button and Resources
+    // HEADER (50px) - Two rows like main screen and tiers
+    // Row 1: Back button + title
+    // Row 2: Resources (ghosts left, cycles right)
     // =========================================================================
     lv_obj_t *header = lv_obj_create(screen);
     lv_obj_set_size(header, LCD_WIDTH, SF_HEADER_HEIGHT);
@@ -490,7 +492,7 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_set_style_pad_all(header, 4, 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Back button - extend into corner for easier touch
+    // Row 1: Back button + title
     lv_obj_t *back_btn = lv_button_create(header);
     lv_obj_set_size(back_btn, 48, 24);
     lv_obj_set_pos(back_btn, -4, -4);  // Extend into padding area
@@ -502,25 +504,25 @@ lv_obj_t *create_sf_upgrades_screen(void *data)
     lv_obj_add_style(back_label, &s_style_sf_upgrades_label_primary, 0);
     lv_obj_center(back_label);
 
-    // Title
     lv_obj_t *title_label = lv_label_create(header);
     lv_label_set_text(title_label, "UPGRADES");
     lv_obj_add_style(title_label, &s_style_sf_upgrades_label_primary, 0);
-    lv_obj_align(title_label, LV_ALIGN_LEFT_MID, 38, 0);
+    lv_obj_set_pos(title_label, 50, 2);
 
-    // Ghosts counter (fixed position X=120)
+    // Row 2: Resources
+    // Ghosts counter (left side, row 2)
     s_header_ghosts_label = lv_label_create(header);
     lv_label_set_text(s_header_ghosts_label, LV_SYMBOL_WIFI " 0");
     lv_obj_set_style_text_color(s_header_ghosts_label, lv_color_hex(SF_COLOR_GHOSTS), 0);
     lv_obj_set_style_text_font(s_header_ghosts_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_ghosts_label, 120, 5);
+    lv_obj_set_pos(s_header_ghosts_label, 4, 24);
 
-    // Cycles counter (fixed position X=175)
+    // Cycles counter (right side, row 2)
     s_header_cycles_label = lv_label_create(header);
     lv_label_set_text(s_header_cycles_label, LV_SYMBOL_REFRESH " 0");
     lv_obj_set_style_text_color(s_header_cycles_label, lv_color_hex(SF_COLOR_SECONDARY), 0);
     lv_obj_set_style_text_font(s_header_cycles_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_pos(s_header_cycles_label, 175, 5);
+    lv_obj_align(s_header_cycles_label, LV_ALIGN_TOP_RIGHT, -4, 24);
 
     // =========================================================================
     // CATEGORY TABS (35px)

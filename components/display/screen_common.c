@@ -11,7 +11,77 @@
 #include <stdio.h>
 #include <inttypes.h>
 
-/* Shared state variables */
+// =============================================================================
+// SHARED STYLES
+// =============================================================================
+static bool s_styles_initialized = false;
+static lv_style_t s_style_screen_bg;
+static lv_style_t s_style_panel;
+static lv_style_t s_style_button;
+static lv_style_t s_style_label_primary;
+static lv_style_t s_style_label_secondary;
+static lv_style_t s_style_label_ghosts;
+static lv_style_t s_style_label_muted;
+
+void sf_styles_init(void)
+{
+    if (s_styles_initialized) return;
+
+    // Screen background - deep black
+    lv_style_init(&s_style_screen_bg);
+    lv_style_set_bg_color(&s_style_screen_bg, lv_color_hex(SF_COLOR_BG));
+    lv_style_set_bg_opa(&s_style_screen_bg, LV_OPA_COVER);
+    lv_style_set_pad_all(&s_style_screen_bg, 0);
+
+    // Panel style (header, footer, etc)
+    lv_style_init(&s_style_panel);
+    lv_style_set_bg_color(&s_style_panel, lv_color_hex(SF_COLOR_UI_CHROME));
+    lv_style_set_bg_opa(&s_style_panel, LV_OPA_COVER);
+    lv_style_set_border_width(&s_style_panel, 0);
+    lv_style_set_radius(&s_style_panel, 0);
+
+    // Button style (back button, etc)
+    lv_style_init(&s_style_button);
+    lv_style_set_bg_color(&s_style_button, lv_color_hex(SF_COLOR_BG));
+    lv_style_set_bg_opa(&s_style_button, LV_OPA_COVER);
+    lv_style_set_border_width(&s_style_button, 1);
+    lv_style_set_border_color(&s_style_button, lv_color_hex(SF_COLOR_PRIMARY));
+    lv_style_set_radius(&s_style_button, 2);
+
+    // Label - primary (green)
+    lv_style_init(&s_style_label_primary);
+    lv_style_set_text_color(&s_style_label_primary, lv_color_hex(SF_COLOR_PRIMARY));
+    lv_style_set_text_font(&s_style_label_primary, &lv_font_montserrat_14);
+
+    // Label - secondary (cyan)
+    lv_style_init(&s_style_label_secondary);
+    lv_style_set_text_color(&s_style_label_secondary, lv_color_hex(SF_COLOR_SECONDARY));
+    lv_style_set_text_font(&s_style_label_secondary, &lv_font_montserrat_14);
+
+    // Label - ghosts (magenta)
+    lv_style_init(&s_style_label_ghosts);
+    lv_style_set_text_color(&s_style_label_ghosts, lv_color_hex(SF_COLOR_GHOSTS));
+    lv_style_set_text_font(&s_style_label_ghosts, &lv_font_montserrat_14);
+
+    // Label - muted (gray)
+    lv_style_init(&s_style_label_muted);
+    lv_style_set_text_color(&s_style_label_muted, lv_color_hex(SF_COLOR_COMMON));
+    lv_style_set_text_font(&s_style_label_muted, &lv_font_montserrat_14);
+
+    s_styles_initialized = true;
+}
+
+lv_style_t *sf_style_screen_bg(void)    { return &s_style_screen_bg; }
+lv_style_t *sf_style_panel(void)        { return &s_style_panel; }
+lv_style_t *sf_style_button(void)       { return &s_style_button; }
+lv_style_t *sf_style_label_primary(void)   { return &s_style_label_primary; }
+lv_style_t *sf_style_label_secondary(void) { return &s_style_label_secondary; }
+lv_style_t *sf_style_label_ghosts(void)    { return &s_style_label_ghosts; }
+lv_style_t *sf_style_label_muted(void)     { return &s_style_label_muted; }
+
+// =============================================================================
+// UTILITY FUNCTIONS
+// =============================================================================
 
 /**
  * Animation callback for opacity changes

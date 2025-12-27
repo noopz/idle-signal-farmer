@@ -193,8 +193,8 @@
 // How often to update CPS display (ms)
 #define SF_CPS_UPDATE_INTERVAL_MS   500
 
-// Rolling window for CPS calculation (seconds)
-#define SF_CPS_WINDOW_SEC           30
+// Rolling window for CPS calculation (seconds) - shorter = more responsive
+#define SF_CPS_WINDOW_SEC           10
 
 // Throttle for signal stats display (ms)
 #define SF_STATS_UPDATE_INTERVAL_MS 250
