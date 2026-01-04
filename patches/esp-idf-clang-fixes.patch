@@ -1,0 +1,47 @@
+--- a/components/wifi_provisioning/src/scheme_ble.c
++++ b/components/wifi_provisioning/src/scheme_ble.c
+@@ -201,7 +201,7 @@ static esp_err_t prov_stop(protocomm_t *pc)
+ void wifi_prov_scheme_ble_event_cb_free_btdm(void *user_data, wifi_prov_cb_event_t event, void *event_data)
+ {
+     switch (event) {
+-        case WIFI_PROV_INIT:
++        case WIFI_PROV_INIT: {
+ #ifdef CONFIG_BT_CONTROLLER_ENABLED
+             esp_err_t err;
+             /* Release BT memory, as we need only BLE */
+@@ -212,9 +212,10 @@ void wifi_prov_scheme_ble_event_cb_free_btdm(void *user_data, wifi_prov_cb_event
+             }
+ #endif
+             break;
++        }
+
+-        case WIFI_PROV_DEINIT:
++        case WIFI_PROV_DEINIT: {
+ #ifndef CONFIG_WIFI_PROV_KEEP_BLE_ON_AFTER_PROV
+ #ifdef CONFIG_BT_CONTROLLER_ENABLED
+             /* Release memory used by BLE and Bluedroid host stack */
+@@ -226,6 +227,7 @@ void wifi_prov_scheme_ble_event_cb_free_btdm(void *user_data, wifi_prov_cb_event
+ #endif
+ #endif
+             break;
++        }
+
+         default:
+             break;
+@@ -236,7 +238,7 @@ void wifi_prov_scheme_ble_event_cb_free_btdm(void *user_data, wifi_prov_cb_event
+ void wifi_prov_scheme_ble_event_cb_free_bt(void *user_data, wifi_prov_cb_event_t event, void *event_data)
+ {
+     switch (event) {
+-        case WIFI_PROV_INIT:
++        case WIFI_PROV_INIT: {
+ #ifdef CONFIG_BT_CONTROLLER_ENABLED
+             esp_err_t err;
+             /* Release BT memory, as we need only BLE */
+@@ -247,6 +249,7 @@ void wifi_prov_scheme_ble_event_cb_free_bt(void *user_data, wifi_prov_cb_event_t
+             }
+ #endif
+             break;
++        }
+
+         default:
+             break;

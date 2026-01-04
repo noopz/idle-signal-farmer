@@ -24,5 +24,16 @@ __pycache__/
 venv/
 .env
 
-# Logs
+# Logs and data files
 *.log
+*.csv
+boot_log.txt
+serial_log.txt
+clang_disasm.txt
+
+# IDE and tool configs
+.claude/
+.lsp.json
+
+# Task tracking (personal)
+qask/

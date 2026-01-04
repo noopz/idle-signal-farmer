@@ -35,16 +35,21 @@ Samsung devices broadcast multiple different advertisement patterns from the sam
 
 ## Service UUIDs
 
-Devices without manufacturer data often advertise service UUIDs instead. These provide device category identification:
+Devices without manufacturer data often advertise service UUIDs instead. These provide device category identification.
 
-| UUID | Service | Example Device |
-|------|---------|----------------|
-| 0x180A | Device Information | Ember Mug |
-| 0x180D | Heart Rate | Fitness trackers |
-| 0x1820 | Internet Protocol | FELLOW kettle |
-| 0x3456 | Custom | NVIDIA SHIELD |
-| 0xFD6F | COVID Exposure | Contact tracing |
-| 0xFFEE | Custom | PLWF106 |
+**Actually observed** (51k advertisements, 7 unique UUIDs):
+
+| UUID | Type | Device | Count |
+|------|------|--------|-------|
+| 0x1820 | Standard (IP Support) | FELLOW kettle | 2,332 |
+| 0xFFEE | Proprietary | PLWF106 (smart home) | 1,712 |
+| 0x3456 | Proprietary | SHIELD (7 devices, unknown type) | 965 |
+| 0xFE78 | Proprietary | Acer device | 172 |
+| 0xFE9F | Google Fast Pair | unnamed (likely headphones) | 42 |
+| 0xFE07 | Proprietary | unnamed | 1 |
+| 0x180A | Standard (Device Info) | Ember Mug | 1 |
+
+**Not observed**: Heart rate monitors (0x180D), COVID exposure (0xFD6F), Tile trackers (0xFE2C), fitness devices.
 
 ## GAP Appearance
 
@@ -79,10 +84,9 @@ Devices with no manufacturer ID typically:
 
 ## Environment Stats (Sample Data)
 
-From 25k advertisements collected in apartment setting:
-- 202 unique device fingerprints
-- 165 unique MAC addresses
-- 153 unique Apple auth tags
-- ~37 MAC rotations detected (Apple privacy feature)
+From 51k advertisements collected in apartment setting:
+- 472 unique device fingerprints
+- 323 unique MAC addresses
+- Frequent MAC rotations (Apple privacy feature)
 
-Common neighbor devices: smart kettles, robot vacuums, smart mugs, fitness equipment, streaming devices.
+Common neighbor devices: smart kettles, robot vacuums, smart mugs, streaming devices, unknown SHIELD devices.
